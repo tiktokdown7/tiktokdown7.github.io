@@ -54,6 +54,9 @@ button{font:inherit;font-weight:700;min-height:44px;padding:0 20px;border-radius
       <label>화질
         <select id="q"><option value="hd">고화질 (HD)</option><option value="sd">일반</option></select>
       </label>
+      <label>동시에
+        <select id="par"><option value="1">1개씩</option><option value="3" selected>3개씩</option><option value="5">5개씩</option></select>
+      </label>
       <button class="ghost" id="clear" type="button">비우기</button>
       <button class="go" id="start" type="button">일괄 다운로드</button>
     </div>
@@ -67,7 +70,7 @@ button{font:inherit;font-weight:700;min-height:44px;padding:0 20px;border-radius
   </div>
 
   <p class="note">
-    · 영상 정보는 무료 공개 서비스(tikwm.com)를 통해 가져옵니다. 요청 제한이 있어 한 개씩 약 1.5초 간격으로 처리합니다.<br>
+    · 영상 정보는 무료 공개 서비스(tikwm.com)를 통해 가져옵니다. 정보 요청은 서버 제한 때문에 약 1초 간격으로 보내고, 영상 파일은 고른 개수만큼 동시에 받습니다.<br>
     · 영상을 모두 받아 온 뒤, "전체 영상 한 번에 저장" 버튼이나 각 줄의 "저장" 버튼으로 저장합니다.<br>
     · 자동 저장이 막힌 항목은 "직접 열기"를 눌러 새 탭에서 저장하면 됩니다.<br>
     · 본인 영상이나 허락받은 영상만 받아 주세요.
@@ -80,9 +83,14 @@ const $=s=>document.querySelector(s);
 const ta=$('#urls'),list=$('#list'),btn=$('#start'),cnt=$('#count'),zipBox=$('#zipbox'),zipBtn=$('#zip'),retryAll=$('#retryall');
 const API='https://www.tikwm.com/api/';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let nextApi=0;
+async function apiSlot(){const now=Date.now(),wait=Math.max(0,nextApi-now);nextApi=Math.max(now,nextApi)+1100;if(wait)await sleep(wait)}
+async function pool(idx,n){let p=0;const w=async()=>{while(p<idx.length){await processItem(idx[p++])}};await Promise.all(Array.from({length:Math.min(n,idx.length)},w))}
+const par=()=>+$('#par').value||1;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-try{ta.value=localStorage.getItem('tt-urls')||''}catch(e){}
+try{ta.value=localStorage.getItem('tt-urls')||'';const v=localStorage.getItem('tt-par');if(v)$('#par').value=v}catch(e){}
+$('#par').addEventListener('change',()=>{try{localStorage.setItem('tt-par',$('#par').value)}catch(e){}});
 
 function parse(){
   const seen=new Set(),out=[];
@@ -115,6 +123,7 @@ async function getInfo(url,hd){
     if(a)await sleep(2000*a);
     let j;
     try{
+      await apiSlot();
       const r=await fetch(API,{method:'POST',body:new URLSearchParams({url,hd:hd?'1':'0'})});
       j=await r.json();
     }catch(e){last='net';continue}
@@ -176,7 +185,6 @@ let urls=[],hdSel=true;
 async function processItem(i){
   const li=list.children[i],t=li.querySelector('.t'),st=li.querySelector('.st'),bar=li.querySelector('.bar i'),why=li.querySelector('.why');
   st.className='st';st.textContent='정보 확인 중…';why.textContent='';bar.style.width='0';
-  li.scrollIntoView({block:'nearest',behavior:'smooth'});
   let cands=[];
   try{
     const d=await getInfo(urls[i],hdSel);
@@ -216,7 +224,7 @@ list.addEventListener('click',async e=>{
 retryAll.addEventListener('click',async()=>{
   retryAll.disabled=true;btn.disabled=true;
   const idx=urls.map((u,i)=>files[i]?-1:i).filter(i=>i>=0);
-  for(let k=0;k<idx.length;k++){await processItem(idx[k]);if(k<idx.length-1)await sleep(1500)}
+  await pool(idx,par());
   retryAll.disabled=false;btn.disabled=false;summary();
 });
 btn.addEventListener('click',async()=>{
@@ -225,10 +233,7 @@ btn.addEventListener('click',async()=>{
   hdSel=$('#q').value==='hd';
   btn.disabled=true;files=[];zipBox.hidden=true;retryAll.hidden=true;
   list.innerHTML=urls.map((u,i)=>`<li class="item"><span class="num">${i+1}</span><div><div class="t">대기 중</div><div class="u">${esc(u)}</div><div class="why"></div><div class="bar"><i></i></div></div><span class="st">대기</span></li>`).join('');
-  for(let i=0;i<urls.length;i++){
-    await processItem(i);
-    if(i<urls.length-1)await sleep(1500);
-  }
+  await pool(urls.map((u,i)=>i),par());
   summary();
   btn.disabled=false;
 });
