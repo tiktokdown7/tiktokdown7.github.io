@@ -33,7 +33,7 @@ button{font:inherit;font-weight:700;min-height:44px;padding:0 20px;border-radius
 .st.ok{color:var(--ok)}.st.bad{color:var(--bad)}.st a{color:var(--pink)}
 .sv{min-height:40px;padding:0 16px;background:var(--ok);color:#fff;border-radius:10px;font-size:14px}
 .sv.done{background:transparent;color:var(--ok);border:1px solid var(--ok)}
-#zipbox{margin-top:14px}#zipbox .go,#zipbox .ghost{width:100%}#zipbox button+.hint{margin-bottom:14px}#msg{color:var(--ink);font-weight:700;font-size:16px;margin:0 2px 12px}#chdir{min-height:36px;padding:0 6px;background:none;color:inherit;text-decoration:underline;font-size:13px}#msg:empty{display:none}
+#zipbox{margin-top:14px}#zipbox .go,#zipbox .ghost{width:100%}#zipbox button+.hint{margin-bottom:14px}#dir+[hidden]+#zip{margin-top:10px}#msg{color:var(--ink);font-weight:700;font-size:16px;margin:0 2px 12px}#chdir{min-height:36px;padding:0 6px;background:none;color:inherit;text-decoration:underline;font-size:13px}#msg:empty{display:none}
 .rt{min-height:40px;padding:0 16px;background:var(--pink);color:#fff;border-radius:10px;font-size:14px}
 .why{font-size:13px;color:var(--bad);margin-top:2px}.why:empty{display:none}
 #retryall{width:100%;margin-top:14px}
@@ -68,7 +68,7 @@ button{font:inherit;font-weight:700;min-height:44px;padding:0 20px;border-radius
     <p class="hint" id="msg" role="status"></p>
     <button class="go" id="dir" type="button" hidden>일괄 다운(크롬전용)</button>
     <p class="hint" id="dirhint" hidden><span id="dirname">처음 한 번만 폴더를 고르면 다음부터는 바로 저장돼요. 다운로드 안에 새 폴더를 만들어 고르세요.</span> <button id="chdir" type="button" hidden>폴더 바꾸기</button></p>
-    <button class="go" id="zip" type="button">눌러서 저장 (1번째)</button>
+    <button class="go" id="zip" type="button">하나씩 저장</button>
     <p class="hint">누를 때마다 다음 영상이 하나씩 저장돼요. 1개만 저장되고 멈추면 브라우저의 자동 다운로드 차단이 켜진 거예요. 크롬은 설정 → 사이트 설정 → 자동 다운로드를 켜고, 삼성 인터넷은 개인정보 보호 설정의 "자동 다운로드 차단"을 끄세요.</p>
   </div>
 
@@ -175,7 +175,7 @@ const ready=()=>files.map((f,i)=>f?i:-1).filter(i=>i>=0);
 let tapped=new Set();
 function tapLabel(){
   const idx=ready(),left=idx.filter(i=>!tapped.has(i));
-  zipBtn.textContent=left.length?`다음 영상 저장 (${idx.length-left.length+1}/${idx.length})`:'처음부터 다시 저장';
+  zipBtn.textContent=left.length?`하나씩 저장 (${idx.length-left.length+1}/${idx.length})`:'처음부터 다시 저장';
 }
 // 브라우저는 한 번 누를 때 한 개만 허용하므로, 누를 때마다 바로 한 개씩 저장한다
 zipBtn.addEventListener('click',()=>{
@@ -189,7 +189,8 @@ zipBtn.addEventListener('click',()=>{
   msg.textContent=idx.every(k=>tapped.has(k))?`${idx.length}개를 모두 눌렀어요. 다운로드 목록에서 확인하세요.`:'';
 });
 // 삼성 인터넷은 폴더를 골라도 쓰기 권한을 주지 않아 폴더 저장을 쓰지 않는다
-const canDir=!!window.showDirectoryPicker&&!/SamsungBrowser/i.test(navigator.userAgent);
+const isSamsung=/SamsungBrowser/i.test(navigator.userAgent),canDir=!!window.showDirectoryPicker&&!isSamsung;
+if(isSamsung){dirBtn.hidden=false;zipBtn.className='ghost'}
 if(canDir){dirBtn.hidden=false;$('#dirhint').hidden=false;zipBtn.className='ghost'}
 let saveDir=null;
 function store(mode,fn){return new Promise((ok,no)=>{
@@ -208,7 +209,7 @@ async function setDir(d){
 if(canDir)store('readonly',k=>k.get('dir')).then(d=>{if(d&&!saveDir){saveDir=d;showDir()}}).catch(()=>{});
 async function pickDir(){
   try{await setDir(await window.showDirectoryPicker({id:'tiktok',mode:'readwrite',startIn:'downloads'}));return true}
-  catch(e){msg.textContent=e.name==='AbortError'?'폴더 선택이 취소됐어요. 저장된 영상은 없어요.':'폴더를 열지 못했어요. 아래 "다음 영상 저장" 버튼을 쓰세요. ('+e.message+')';return false}
+  catch(e){msg.textContent=e.name==='AbortError'?'폴더 선택이 취소됐어요. 저장된 영상은 없어요.':'폴더를 열지 못했어요. 아래 "하나씩 저장" 버튼을 쓰세요. ('+e.message+')';return false}
 }
 async function dirAllowed(){
   try{
@@ -222,7 +223,7 @@ async function saveToDir(){
   if(!saveDir&&!await pickDir())return;
   if(!await dirAllowed()){
     dirBtn.hidden=true;$('#dirhint').hidden=true;zipBtn.className='go';
-    msg.textContent='이 브라우저가 폴더 저장을 막았어요. 아래 "다음 영상 저장"을 영상 수만큼 눌러 주세요.';return
+    msg.textContent='이 브라우저가 폴더 저장을 막았어요. 아래 "하나씩 저장"을 영상 수만큼 눌러 주세요.';return
   }
   dirBtn.disabled=true;let ok=0,err=null;
   for(let k=0;k<idx.length;k++){
@@ -241,7 +242,10 @@ async function saveToDir(){
   msg.textContent=err?`${idx.length}개 중 ${ok}개만 저장했어요. 이유: ${err.name} ${err.message}`:`✓ ${ok}개를 모두 "${saveDir.name||'선택한'}" 폴더에 저장했어요.`;
   if(err&&err.name==='NotFoundError')await setDir(null);
 }
-dirBtn.addEventListener('click',saveToDir);
+dirBtn.addEventListener('click',()=>{
+  if(isSamsung){msg.textContent='삼성브라우저는 일괄 다운이 안돼요. 크롬에서 열어 주세요';return}
+  saveToDir();
+});
 $('#chdir').addEventListener('click',async()=>{if(await pickDir())msg.textContent='저장 폴더를 바꿨어요. 이제 빨간 버튼을 누르세요.'});
 
 let urls=[],hdSel=true;
