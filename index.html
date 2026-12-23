@@ -33,7 +33,7 @@ button{font:inherit;font-weight:700;min-height:44px;padding:0 20px;border-radius
 .st.ok{color:var(--ok)}.st.bad{color:var(--bad)}.st a{color:var(--pink)}
 .sv{min-height:40px;padding:0 16px;background:var(--ok);color:#fff;border-radius:10px;font-size:14px}
 .sv.done{background:transparent;color:var(--ok);border:1px solid var(--ok)}
-#zipbox{margin-top:14px}#zipbox .go,#zipbox .ghost{width:100%}#zipbox .ghost{margin-top:10px}#msg{color:var(--ink);font-weight:700}#msg:empty{display:none}
+#zipbox{margin-top:14px}#zipbox .go,#zipbox .ghost{width:100%}#zipbox button+.hint{margin-bottom:14px}#msg{color:var(--ink);font-weight:700}#msg:empty{display:none}
 .rt{min-height:40px;padding:0 16px;background:var(--pink);color:#fff;border-radius:10px;font-size:14px}
 .why{font-size:13px;color:var(--bad);margin-top:2px}.why:empty{display:none}
 #retryall{width:100%;margin-top:14px}
@@ -65,15 +65,16 @@ button{font:inherit;font-weight:700;min-height:44px;padding:0 20px;border-radius
   <ul id="list"></ul>
   <button class="ghost" id="retryall" type="button" hidden>실패한 영상 모두 재시도</button>
   <div id="zipbox" hidden>
-    <button class="go" id="zip" type="button">전체 영상 한 번에 저장</button>
-    <button class="ghost" id="dir" type="button" hidden>폴더 골라서 모두 저장</button>
+    <button class="go" id="dir" type="button" hidden>전체 영상 한 번에 저장</button>
+    <p class="hint" id="dirhint" hidden>폴더를 한 번 고르면 모두 그 폴더에 저장돼요. 다운로드 안에 새 폴더를 만들어 고르세요.</p>
+    <button class="go" id="zip" type="button">눌러서 저장 (1번째)</button>
+    <p class="hint">누를 때마다 다음 영상이 하나씩 저장돼요. 1개만 저장되고 멈추면 브라우저의 자동 다운로드 차단이 켜진 거예요. 크롬은 설정 → 사이트 설정 → 자동 다운로드를 켜고, 삼성 인터넷은 개인정보 보호 설정의 "자동 다운로드 차단"을 끄세요.</p>
     <p class="hint" id="msg" role="status"></p>
-    <p class="hint">일부만 저장되면 크롬 설정 → 사이트 설정 → "자동 다운로드"에서 이 사이트를 허용하고, 설정 → 다운로드 → "다운로드 위치 묻기"를 꺼 주세요.<span id="dirhint" hidden> 그래도 빠지면 "폴더 골라서 모두 저장"을 써 보세요.</span></p>
   </div>
 
   <p class="note">
     · 영상 정보는 무료 공개 서비스(tikwm.com)를 통해 가져옵니다. 정보 요청은 서버 제한 때문에 약 1초 간격으로 보내고, 영상 파일은 고른 개수만큼 동시에 받습니다.<br>
-    · 영상을 모두 받아 온 뒤, "전체 영상 한 번에 저장" 버튼이나 각 줄의 "저장" 버튼으로 저장합니다.<br>
+    · 영상을 모두 받아 온 뒤, 맨 아래 버튼이나 각 줄의 "저장" 버튼으로 저장합니다.<br>
     · 자동 저장이 막힌 항목은 "직접 열기"를 눌러 새 탭에서 저장하면 됩니다.<br>
     · 본인 영상이나 허락받은 영상만 받아 주세요.
   </p>
@@ -166,31 +167,34 @@ let files=[];
 list.addEventListener('click',e=>{
   const b=e.target.closest('.sv');if(!b)return;
   const f=files[+b.dataset.i];if(!f)return;
+  tapped.add(+b.dataset.i);tapLabel();
   saveBlob(f.blob,f.name);
   b.textContent='다시 저장';b.classList.add('done');
 });
-zipBtn.addEventListener('click',async()=>{
-  const idx=files.map((f,i)=>f?i:-1).filter(i=>i>=0);
-  if(!idx.length)return;
-  zipBtn.disabled=true;
-  for(let k=0;k<idx.length;k++){
-    const i=idx[k],f=files[i];
-    zipBtn.textContent=`저장 중… (${k+1}/${idx.length})`;
-    saveBlob(f.blob,f.name);
-    const b=list.querySelector(`.sv[data-i="${i}"]`);
-    if(b){b.textContent='다시 저장';b.classList.add('done')}
-    if(k<idx.length-1)await sleep(1500);
-  }
-  zipBtn.disabled=false;zipBtn.textContent='전체 영상 한 번에 저장';
-  msg.textContent=`${idx.length}개 저장을 브라우저에 요청했어요. 다운로드 목록에 ${idx.length}개가 있는지 확인하고, 빠진 영상은 그 줄의 "다시 저장"을 누르세요.`;
+const ready=()=>files.map((f,i)=>f?i:-1).filter(i=>i>=0);
+let tapped=new Set();
+function tapLabel(){
+  const idx=ready(),left=idx.filter(i=>!tapped.has(i));
+  zipBtn.textContent=left.length?`다음 영상 저장 (${idx.length-left.length+1}/${idx.length})`:'처음부터 다시 저장';
+}
+// 브라우저는 한 번 누를 때 한 개만 허용하므로, 누를 때마다 바로 한 개씩 저장한다
+zipBtn.addEventListener('click',()=>{
+  const idx=ready();if(!idx.length)return;
+  let i=idx.find(k=>!tapped.has(k));
+  if(i===undefined){tapped=new Set();i=idx[0]}
+  tapped.add(i);saveBlob(files[i].blob,files[i].name);
+  const b=list.querySelector(`.sv[data-i="${i}"]`);
+  if(b){b.textContent='다시 저장';b.classList.add('done')}
+  tapLabel();
+  msg.textContent=idx.every(k=>tapped.has(k))?`${idx.length}개를 모두 눌렀어요. 다운로드 목록에서 확인하세요.`:'';
 });
-if(window.showDirectoryPicker){dirBtn.hidden=false;$('#dirhint').hidden=false}
+if(window.showDirectoryPicker){dirBtn.hidden=false;$('#dirhint').hidden=false;zipBtn.className='ghost'}
 dirBtn.addEventListener('click',async()=>{
   const idx=files.map((f,i)=>f?i:-1).filter(i=>i>=0);
   if(!idx.length)return;
   let dir;
   try{dir=await window.showDirectoryPicker({mode:'readwrite',startIn:'downloads'})}
-  catch(e){msg.textContent=e.name==='AbortError'?'폴더 선택을 취소했어요.':'폴더를 열지 못했어요: '+e.message;return}
+  catch(e){msg.textContent=e.name==='AbortError'?'폴더 선택을 취소했어요.':'폴더를 열지 못했어요. 아래 "다음 영상 저장" 버튼을 쓰세요. ('+e.message+')';return}
   dirBtn.disabled=true;let ok=0,err='';
   for(let k=0;k<idx.length;k++){
     const i=idx[k],f=files[i];
@@ -204,7 +208,7 @@ dirBtn.addEventListener('click',async()=>{
       if(b){b.textContent='저장됨 ✓';b.classList.add('done')}
     }catch(e){err=e.message}
   }
-  dirBtn.disabled=false;dirBtn.textContent='폴더 골라서 모두 저장';
+  dirBtn.disabled=false;dirBtn.textContent='전체 영상 한 번에 저장';
   msg.textContent=`${idx.length}개 중 ${ok}개를 폴더에 저장했어요.`+(err?` 실패 이유: ${err}`:'');
 });
 
@@ -242,7 +246,7 @@ async function processItem(i){
 function summary(){
   const ok=files.filter(Boolean).length,bad=urls.length-ok;
   cnt.textContent=`${urls.length}개 중 ${ok}개 준비 완료`+(bad?` · 실패 ${bad}개`:'');
-  zipBox.hidden=!ok;retryAll.hidden=!bad;
+  zipBox.hidden=!ok;retryAll.hidden=!bad;tapLabel();
 }
 list.addEventListener('click',async e=>{
   const b=e.target.closest('.rt');if(!b)return;
@@ -258,7 +262,7 @@ btn.addEventListener('click',async()=>{
   urls=parse();
   if(!urls.length){cnt.textContent='틱톡·도우인 주소를 찾지 못했어요';return}
   hdSel=$('#q').value==='hd';
-  btn.disabled=true;files=[];msg.textContent='';zipBox.hidden=true;retryAll.hidden=true;
+  btn.disabled=true;files=[];tapped=new Set();msg.textContent='';zipBox.hidden=true;retryAll.hidden=true;
   list.innerHTML=urls.map((u,i)=>`<li class="item"><span class="num">${i+1}</span><div><div class="t">대기 중</div><div class="u">${esc(u)}</div><div class="why"></div><div class="bar"><i></i></div></div><span class="st">대기</span></li>`).join('');
   await pool(urls.map((u,i)=>i),par());
   summary();
