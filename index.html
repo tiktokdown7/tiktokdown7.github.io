@@ -33,7 +33,7 @@ button{font:inherit;font-weight:700;min-height:44px;padding:0 20px;border-radius
 .st.ok{color:var(--ok)}.st.bad{color:var(--bad)}.st a{color:var(--pink)}
 .sv{min-height:40px;padding:0 16px;background:var(--ok);color:#fff;border-radius:10px;font-size:14px}
 .sv.done{background:transparent;color:var(--ok);border:1px solid var(--ok)}
-#zipbox{margin-top:14px}#zipbox .go{width:100%}
+#zipbox{margin-top:14px}#zipbox .go,#zipbox .ghost{width:100%}#zipbox .ghost{margin-top:10px}#msg{color:var(--ink);font-weight:700}#msg:empty{display:none}
 .rt{min-height:40px;padding:0 16px;background:var(--pink);color:#fff;border-radius:10px;font-size:14px}
 .why{font-size:13px;color:var(--bad);margin-top:2px}.why:empty{display:none}
 #retryall{width:100%;margin-top:14px}
@@ -45,7 +45,7 @@ button{font:inherit;font-weight:700;min-height:44px;padding:0 20px;border-radius
 <body>
 <div class="wrap">
   <h1><span>틱톡</span> 일괄 다운로드</h1>
-  <p class="sub">틱톡이나 도우인 주소를 붙여 넣고(줄바꿈·띄어쓰기 없이 붙여도 됩니다) 시작을 누르면 차례대로 내려받습니다.</p>
+  <p class="sub">틱톡이나 도우인 주소를 붙여 넣고(줄바꿈·띄어쓰기 없이 붙여도 됩니다) 불러오기를 누르세요. 다 불러온 뒤 맨 아래 버튼으로 한 번에 저장합니다.</p>
 
   <div class="card">
     <textarea id="urls" placeholder="https://www.tiktok.com/@user/video/1234567890&#10;https://vt.tiktok.com/ZSxxxxxx/&#10;https://v.douyin.com/xxxxxxx/"></textarea>
@@ -58,7 +58,7 @@ button{font:inherit;font-weight:700;min-height:44px;padding:0 20px;border-radius
         <select id="par"><option value="1">1개씩</option><option value="3" selected>3개씩</option><option value="5">5개씩</option></select>
       </label>
       <button class="ghost" id="clear" type="button">비우기</button>
-      <button class="go" id="start" type="button">일괄 다운로드</button>
+      <button class="go" id="start" type="button">불러오기</button>
     </div>
   </div>
 
@@ -66,7 +66,9 @@ button{font:inherit;font-weight:700;min-height:44px;padding:0 20px;border-radius
   <button class="ghost" id="retryall" type="button" hidden>실패한 영상 모두 재시도</button>
   <div id="zipbox" hidden>
     <button class="go" id="zip" type="button">전체 영상 한 번에 저장</button>
-    <p class="hint">저장할 때마다 확인 창이 뜨면 크롬 설정 → 다운로드 → "다운로드 위치 묻기"를 꺼 주세요. 그러면 창 없이 한 번에 모두 저장됩니다. 빠진 영상은 해당 줄의 "저장" 버튼으로 다시 받을 수 있어요.</p>
+    <button class="ghost" id="dir" type="button" hidden>폴더 골라서 모두 저장</button>
+    <p class="hint" id="msg" role="status"></p>
+    <p class="hint">일부만 저장되면 크롬 설정 → 사이트 설정 → "자동 다운로드"에서 이 사이트를 허용하고, 설정 → 다운로드 → "다운로드 위치 묻기"를 꺼 주세요.<span id="dirhint" hidden> 그래도 빠지면 "폴더 골라서 모두 저장"을 써 보세요.</span></p>
   </div>
 
   <p class="note">
@@ -80,7 +82,7 @@ button{font:inherit;font-weight:700;min-height:44px;padding:0 20px;border-radius
 <script>
 {
 const $=s=>document.querySelector(s);
-const ta=$('#urls'),list=$('#list'),btn=$('#start'),cnt=$('#count'),zipBox=$('#zipbox'),zipBtn=$('#zip'),retryAll=$('#retryall');
+const ta=$('#urls'),list=$('#list'),btn=$('#start'),cnt=$('#count'),zipBox=$('#zipbox'),zipBtn=$('#zip'),retryAll=$('#retryall'),dirBtn=$('#dir'),msg=$('#msg');
 const API='https://www.tikwm.com/api/';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let nextApi=0;
@@ -113,8 +115,9 @@ updateCount();
 function abs(u){if(!u)return '';return u.startsWith('http')?u:'https://www.tikwm.com'+u}
 function fname(d,i){
   const who=(d.author&&d.author.unique_id)||'tiktok';
-  const t=(d.title||'').replace(/[\\/:*?"<>|#\n\r\t]+/g,' ').replace(/\s+/g,' ').trim().slice(0,40);
-  return `${String(i+1).padStart(2,'0')}_${who}_${t||d.id}.mp4`.replace(/\s/g,'_');
+  const t=(d.title||'').replace(/[\\/:*?"<>|#\n\r\t]+/g,' ').replace(/\s+/g,' ').trim();
+  const short=Array.from(t).slice(0,40).join('').trim(),id=String(d.id||'').slice(-6);
+  return `${String(i+1).padStart(2,'0')}_${who}_${short||'video'}_${id}.mp4`.replace(/\s/g,'_');
 }
 
 async function getInfo(url,hd){
@@ -164,7 +167,7 @@ list.addEventListener('click',e=>{
   const b=e.target.closest('.sv');if(!b)return;
   const f=files[+b.dataset.i];if(!f)return;
   saveBlob(f.blob,f.name);
-  b.textContent='저장됨 ✓';b.classList.add('done');
+  b.textContent='다시 저장';b.classList.add('done');
 });
 zipBtn.addEventListener('click',async()=>{
   const idx=files.map((f,i)=>f?i:-1).filter(i=>i>=0);
@@ -175,10 +178,34 @@ zipBtn.addEventListener('click',async()=>{
     zipBtn.textContent=`저장 중… (${k+1}/${idx.length})`;
     saveBlob(f.blob,f.name);
     const b=list.querySelector(`.sv[data-i="${i}"]`);
-    if(b){b.textContent='저장됨 ✓';b.classList.add('done')}
+    if(b){b.textContent='다시 저장';b.classList.add('done')}
     if(k<idx.length-1)await sleep(1500);
   }
   zipBtn.disabled=false;zipBtn.textContent='전체 영상 한 번에 저장';
+  msg.textContent=`${idx.length}개 저장을 브라우저에 요청했어요. 다운로드 목록에 ${idx.length}개가 있는지 확인하고, 빠진 영상은 그 줄의 "다시 저장"을 누르세요.`;
+});
+if(window.showDirectoryPicker){dirBtn.hidden=false;$('#dirhint').hidden=false}
+dirBtn.addEventListener('click',async()=>{
+  const idx=files.map((f,i)=>f?i:-1).filter(i=>i>=0);
+  if(!idx.length)return;
+  let dir;
+  try{dir=await window.showDirectoryPicker({mode:'readwrite',startIn:'downloads'})}
+  catch(e){msg.textContent=e.name==='AbortError'?'폴더 선택을 취소했어요.':'폴더를 열지 못했어요: '+e.message;return}
+  dirBtn.disabled=true;let ok=0,err='';
+  for(let k=0;k<idx.length;k++){
+    const i=idx[k],f=files[i];
+    dirBtn.textContent=`저장 중… (${k+1}/${idx.length})`;
+    try{
+      const h=await dir.getFileHandle(f.name,{create:true}),w=await h.createWritable();
+      await w.write(f.blob);await w.close();
+      if((await h.getFile()).size!==f.blob.size)throw new Error('파일 크기가 맞지 않아요');
+      ok++;
+      const b=list.querySelector(`.sv[data-i="${i}"]`);
+      if(b){b.textContent='저장됨 ✓';b.classList.add('done')}
+    }catch(e){err=e.message}
+  }
+  dirBtn.disabled=false;dirBtn.textContent='폴더 골라서 모두 저장';
+  msg.textContent=`${idx.length}개 중 ${ok}개를 폴더에 저장했어요.`+(err?` 실패 이유: ${err}`:'');
 });
 
 let urls=[],hdSel=true;
@@ -231,7 +258,7 @@ btn.addEventListener('click',async()=>{
   urls=parse();
   if(!urls.length){cnt.textContent='틱톡·도우인 주소를 찾지 못했어요';return}
   hdSel=$('#q').value==='hd';
-  btn.disabled=true;files=[];zipBox.hidden=true;retryAll.hidden=true;
+  btn.disabled=true;files=[];msg.textContent='';zipBox.hidden=true;retryAll.hidden=true;
   list.innerHTML=urls.map((u,i)=>`<li class="item"><span class="num">${i+1}</span><div><div class="t">대기 중</div><div class="u">${esc(u)}</div><div class="why"></div><div class="bar"><i></i></div></div><span class="st">대기</span></li>`).join('');
   await pool(urls.map((u,i)=>i),par());
   summary();
