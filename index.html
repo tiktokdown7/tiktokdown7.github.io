@@ -66,7 +66,7 @@ button{font:inherit;font-weight:700;min-height:44px;padding:0 20px;border-radius
   <button class="ghost" id="retryall" type="button" hidden>실패한 영상 모두 재시도</button>
   <div id="zipbox" hidden>
     <p class="hint" id="msg" role="status"></p>
-    <button class="go" id="dir" type="button" hidden>전체 영상 한 번에 저장</button>
+    <button class="go" id="dir" type="button" hidden>일괄 다운(크롬전용)</button>
     <p class="hint" id="dirhint" hidden><span id="dirname">처음 한 번만 폴더를 고르면 다음부터는 바로 저장돼요. 다운로드 안에 새 폴더를 만들어 고르세요.</span> <button id="chdir" type="button" hidden>폴더 바꾸기</button></p>
     <button class="go" id="zip" type="button">눌러서 저장 (1번째)</button>
     <p class="hint">누를 때마다 다음 영상이 하나씩 저장돼요. 1개만 저장되고 멈추면 브라우저의 자동 다운로드 차단이 켜진 거예요. 크롬은 설정 → 사이트 설정 → 자동 다운로드를 켜고, 삼성 인터넷은 개인정보 보호 설정의 "자동 다운로드 차단"을 끄세요.</p>
@@ -237,7 +237,7 @@ async function saveToDir(){
       if(b){b.textContent='저장됨 ✓';b.classList.add('done')}
     }catch(e){err=e}
   }
-  dirBtn.disabled=false;dirBtn.textContent='전체 영상 한 번에 저장';
+  dirBtn.disabled=false;dirBtn.textContent='일괄 다운(크롬전용)';
   msg.textContent=err?`${idx.length}개 중 ${ok}개만 저장했어요. 이유: ${err.name} ${err.message}`:`✓ ${ok}개를 모두 "${saveDir.name||'선택한'}" 폴더에 저장했어요.`;
   if(err&&err.name==='NotFoundError')await setDir(null);
 }
