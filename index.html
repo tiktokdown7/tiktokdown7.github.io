@@ -188,7 +188,9 @@ zipBtn.addEventListener('click',()=>{
   tapLabel();
   msg.textContent=idx.every(k=>tapped.has(k))?`${idx.length}개를 모두 눌렀어요. 다운로드 목록에서 확인하세요.`:'';
 });
-if(window.showDirectoryPicker){dirBtn.hidden=false;$('#dirhint').hidden=false;zipBtn.className='ghost'}
+// 삼성 인터넷은 폴더를 골라도 쓰기 권한을 주지 않아 폴더 저장을 쓰지 않는다
+const canDir=!!window.showDirectoryPicker&&!/SamsungBrowser/i.test(navigator.userAgent);
+if(canDir){dirBtn.hidden=false;$('#dirhint').hidden=false;zipBtn.className='ghost'}
 let saveDir=null;
 function store(mode,fn){return new Promise((ok,no)=>{
   const o=indexedDB.open('tt-dl',1);
@@ -203,7 +205,7 @@ async function setDir(d){
   saveDir=d;showDir();
   try{await store('readwrite',k=>d?k.put(d,'dir'):k.delete('dir'))}catch(e){}
 }
-if(window.showDirectoryPicker)store('readonly',k=>k.get('dir')).then(d=>{if(d&&!saveDir){saveDir=d;showDir()}}).catch(()=>{});
+if(canDir)store('readonly',k=>k.get('dir')).then(d=>{if(d&&!saveDir){saveDir=d;showDir()}}).catch(()=>{});
 async function pickDir(){
   try{await setDir(await window.showDirectoryPicker({id:'tiktok',mode:'readwrite',startIn:'downloads'}));return true}
   catch(e){msg.textContent=e.name==='AbortError'?'폴더 선택이 취소됐어요. 저장된 영상은 없어요.':'폴더를 열지 못했어요. 아래 "다음 영상 저장" 버튼을 쓰세요. ('+e.message+')';return false}
@@ -218,7 +220,10 @@ async function dirAllowed(){
 async function saveToDir(){
   const idx=ready();if(!idx.length)return;
   if(!saveDir&&!await pickDir())return;
-  if(!await dirAllowed()){msg.textContent='폴더에 저장할 권한이 없어요. 버튼을 다시 눌러 "허용"을 누르거나 "폴더 바꾸기"를 누르세요.';return}
+  if(!await dirAllowed()){
+    dirBtn.hidden=true;$('#dirhint').hidden=true;zipBtn.className='go';
+    msg.textContent='이 브라우저가 폴더 저장을 막았어요. 아래 "다음 영상 저장"을 영상 수만큼 눌러 주세요.';return
+  }
   dirBtn.disabled=true;let ok=0,err=null;
   for(let k=0;k<idx.length;k++){
     const i=idx[k],f=files[i];
