@@ -62,12 +62,15 @@ function shape(id, it) {
   const rates = (v.bit_rate || [])
     .filter(b => !b.is_h265 && !b.is_bytevc1 && (b.format || 'mp4') === 'mp4')
     .sort((a, b) => (b.bit_rate || 0) - (a.bit_rate || 0))
-    .flatMap(b => b.play_addr?.url_list || []);
-  const base = [...(v.play_addr_h264?.url_list || []), ...(v.play_addr?.url_list || [])];
+    .map(b => b.play_addr?.url_list || []);
+  const base = [v.play_addr_h264?.url_list || [], v.play_addr?.url_list || []];
   const clean = l => [...new Set(l.map(s => s.replace('/playwm/', '/play/').replace(/^http:/, 'https:')).filter(okMedia))].slice(0, 6);
+  const groups = l => l.map(clean).filter(g => g.length).slice(0, 4);
   return {
     id, title: it.desc || '', author: it.author?.unique_id || it.author?.nickname || 'douyin',
-    images, hd: clean([...rates, ...base]), sd: clean([...base, ...rates.reverse()]),
+    images, hd: clean([...rates, ...base].flat()), sd: clean([...base, ...[...rates].reverse()].flat()),
+    // 같은 파일을 가진 주소끼리 묶은 목록
+    hdg: groups([...rates, ...base]), sdg: groups([...base, ...[...rates].reverse()]),
   };
 }
 
@@ -93,18 +96,22 @@ async function info(raw) {
   return { error: 'blocked', id, tried };
 }
 
-async function file(target) {
+// range: "시작-끝" 이면 그 구간만 전달한다. 시간 제한은 응답이 시작될 때까지만 건다.
+async function file(target, range) {
   if (!okMedia(target)) return new Response('bad url', { status: 400 });
-  const r = await get(target, { ms: 25000 });
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 7000);
+  const headers = { 'User-Agent': UA, Referer: 'https://www.douyin.com/' };
+  if (/^\d+-\d*$/.test(range)) headers.Range = 'bytes=' + range;
+  let r;
+  try { r = await fetch(target, { headers, signal: stop.signal }); } finally { clearTimeout(timer); }
   const type = r.headers.get('Content-Type') || '';
   if (!r.ok || !/^(video\/|application\/octet-stream|binary\/)/.test(type)) {
     await r.body?.cancel();
     return new Response('upstream ' + r.status, { status: 502 });
   }
   const h = new Headers({ 'Content-Type': 'video/mp4' });
-  const len = r.headers.get('Content-Length');
-  if (len) h.set('Content-Length', len);
-  return new Response(r.body, { headers: h });
+  for (const k of ['Content-Length', 'Content-Range']) if (r.headers.get(k)) h.set(k, r.headers.get(k));
+  return new Response(r.body, { status: r.status, headers: h });
 }
 
 export default {
@@ -115,12 +122,12 @@ export default {
     try {
       if (origin && !ORIGINS.includes(origin)) res = new Response('forbidden', { status: 403 });
       else if (u.pathname === '/info') res = Response.json(await info(u.searchParams.get('url') || ''));
-      else if (u.pathname === '/file') res = await file(u.searchParams.get('u') || '');
+      else if (u.pathname === '/file') res = await file(u.searchParams.get('u') || '', u.searchParams.get('r') || '');
       else res = new Response('not found', { status: 404 });
     } catch (e) { res = Response.json({ error: 'server', message: e.message }, { status: 502 }); }
     res = new Response(res.body, res);
     res.headers.set('Access-Control-Allow-Origin', ORIGINS.includes(origin) ? origin : ORIGINS[0]);
-    res.headers.set('Access-Control-Expose-Headers', 'Content-Length');
+    res.headers.set('Access-Control-Expose-Headers', 'Content-Length, Content-Range');
     res.headers.set('Cache-Control', 'no-store');
     return res;
   },

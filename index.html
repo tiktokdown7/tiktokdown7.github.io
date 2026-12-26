@@ -136,7 +136,7 @@ async function getDouyin(url,hd){
     try{j=await(await fetch(DOUYIN_API+'/info?url='+encodeURIComponent(url))).json()}catch(e){j=null;continue}
     if(!j.error){
       const rel=u=>DOUYIN_API+'/file?u='+encodeURIComponent(u);
-      return {id:j.id,title:j.title,author:{unique_id:j.author},images:j.images,plays:(hd?j.hd:j.sd).map(rel),play:(j.hd||[])[0]};
+      return {id:j.id,title:j.title,author:{unique_id:j.author},images:j.images,plays:(hd?j.hd:j.sd).map(rel),groups:((hd?j.hdg:j.sdg)||[]).map(g=>g.map(rel)),play:(j.hd||[])[0]};
     }
     if(j.error==='link')break;
   }
@@ -170,18 +170,64 @@ function reason(e){
   return '영상을 찾지 못했어요 (삭제·비공개·지역 제한 또는 잘못된 주소)'+(e.message?': '+e.message:'');
 }
 
+// idle 밀리초 동안 데이터가 안 오면 끊는다
+async function pull(url,onData,idle,slow){
+  const c=new AbortController();let t;const arm=()=>{clearTimeout(t);t=setTimeout(()=>c.abort(),idle)};
+  arm();
+  try{
+    const r=await fetch(url,{signal:c.signal});
+    if(!r.ok)throw new Error(r.status);
+    const rd=r.body.getReader(),t0=Date.now();let got=0;
+    onData(null,r);
+    for(;;){
+      const {done,value}=await rd.read();if(done)break;
+      arm();got+=value.length;onData(value,r);
+      const s=(Date.now()-t0)/1000;
+      if(slow&&s>4&&got/s<slow){c.abort();throw new Error('slow')}
+    }
+  }finally{clearTimeout(t)}
+}
 async function save(url,name,bar){
-  const r=await fetch(url);
-  if(!r.ok)throw new Error(r.status);
-  const total=+r.headers.get('content-length')||0;
-  const reader=r.body.getReader(),chunks=[];let got=0;
-  for(;;){
-    const {done,value}=await reader.read();
-    if(done)break;
-    chunks.push(value);got+=value.length;
+  const chunks=[];let got=0,total=0;
+  await pull(url,(v,r)=>{
+    if(!v){total=+r.headers.get('content-length')||0;return}
+    chunks.push(v);got+=v.length;
     if(total)bar.style.width=Math.round(got/total*100)+'%';
-  }
+  },15000);
   return new Blob(chunks,{type:'video/mp4'});
+}
+// 같은 파일을 가진 여러 주소에서 조각을 나눠 받는다. 느리거나 끊기면 받은 곳부터 다른 주소로 잇는다
+const PART=4*1024*1024;
+async function saveParts(urls,bar){
+  let total=0,got=0;const parts=[];
+  const show=()=>{if(total)bar.style.width=Math.min(100,Math.round(got/total*100))+'%'};
+  async function part(k){
+    const from=k*PART,buf=[];let have=0;
+    for(let a=0;a<8;a++){
+      const want=total?Math.min(PART,total-from):PART;
+      if(total&&have>=want)break;
+      if(a>=urls.length)await sleep(400);
+      try{
+        await pull(urls[(k+a)%urls.length]+'&r='+(from+have)+'-'+(from+want-1),(v,r)=>{
+          if(!v){
+            const m=/bytes (\d+)-\d+\/(\d+)/.exec(r.headers.get('content-range')||'');
+            if(!m||+m[1]!==from+have||(total&&total!==+m[2]))throw new Error('range');
+            total=+m[2];return;
+          }
+          buf.push(v);have+=v.length;got+=v.length;show();
+        },7000,a<4?120000:0);
+      }catch(e){}
+      if(total&&have>=Math.min(PART,total-from))break;
+    }
+    if(!total||have!==Math.min(PART,total-from))throw new Error('part');
+    parts[k]=new Blob(buf);
+  }
+  await part(0);
+  let next=1;const n=Math.ceil(total/PART);
+  await Promise.all(Array.from({length:Math.min(4,n-1)},async()=>{while(next<n)await part(next++)}));
+  const out=new Blob(parts,{type:'video/mp4'});
+  if(out.size!==total)throw new Error('size');
+  return out;
 }
 function saveBlob(blob,name){
   const a=document.createElement('a');
@@ -291,10 +337,14 @@ async function processItem(i){
     const name=fname(d,i);
     st.textContent='다운로드 중…';
     let blob=null;
+    for(const g of d.groups||[]){try{blob=await saveParts(g,bar);break}catch(e){bar.style.width='0'}}
     for(let a=0;a<2&&!blob;a++)for(const c of cands){try{blob=await save(c,name,bar);break}catch(e){}}
     if(!blob){const e=new Error('dl');e.why='dl';throw e}
     files[i]={blob,name};bar.style.width='100%';
     st.className='st ok';st.innerHTML=`<button class="sv" type="button" data-i="${i}">저장</button>`;
+    // 다 끝나기 전에도 받은 영상은 바로 저장할 수 있게 한다
+    zipBox.hidden=false;tapLabel();
+    cnt.textContent=`${urls.length}개 중 ${ready().length}개 준비됨 · 받는 중`;
     return true;
   }catch(e){
     files[i]=null;
