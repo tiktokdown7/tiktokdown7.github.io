@@ -73,7 +73,7 @@ button{font:inherit;font-weight:700;min-height:44px;padding:0 20px;border-radius
   </div>
 
   <p class="note">
-    · 영상 정보는 무료 공개 서비스(tikwm.com)를 통해 가져옵니다. 정보 요청은 서버 제한 때문에 약 1초 간격으로 보내고, 영상 파일은 고른 개수만큼 동시에 받습니다.<br>
+    · 틱톡 영상 정보는 무료 공개 서비스(tikwm.com)를 통해 가져옵니다. 정보 요청은 서버 제한 때문에 약 1초 간격으로 보내고, 영상 파일은 고른 개수만큼 동시에 받습니다.<br>
     · 영상을 모두 받아 온 뒤, 맨 아래 버튼이나 각 줄의 "저장" 버튼으로 저장합니다.<br>
     · 자동 저장이 막힌 항목은 "직접 열기"를 눌러 새 탭에서 저장하면 됩니다.<br>
     · 본인 영상이나 허락받은 영상만 받아 주세요.
@@ -115,13 +115,33 @@ updateCount();
 
 function abs(u){if(!u)return '';return u.startsWith('http')?u:'https://www.tikwm.com'+u}
 function fname(d,i){
-  const who=(d.author&&d.author.unique_id)||'tiktok';
+  const who=((d.author&&d.author.unique_id)||'tiktok').replace(/[\\/:*?"<>|#\s]+/g,'_');
   const t=(d.title||'').replace(/[\\/:*?"<>|#\n\r\t]+/g,' ').replace(/\s+/g,' ').trim();
   const short=Array.from(t).slice(0,40).join('').trim(),id=String(d.id||'').slice(-6);
   return `${String(i+1).padStart(2,'0')}_${who}_${short||'video'}_${id}.mp4`.replace(/\s/g,'_');
 }
 
-async function getInfo(url,hd){
+// 도우인 중계 서버 주소 (worker/index.js 를 배포한 주소)
+const DOUYIN_API='';
+const isDouyin=u=>/^https?:\/\/([a-z]+\.)?(ies)?douyin\.com\//i.test(u);
+async function getDouyin(url,hd){
+  if(!DOUYIN_API)try{return await getTikwm(url,hd)}catch(x){const e=new Error('');e.why=x.why==='bad'?'dysetup':x.why;throw e}
+  let j=null;
+  for(let a=0;a<3;a++){
+    if(a)await sleep(1500*a);
+    try{j=await(await fetch(DOUYIN_API+'/info?url='+encodeURIComponent(url))).json()}catch(e){j=null;continue}
+    if(!j.error){
+      const rel=u=>DOUYIN_API+'/file?u='+encodeURIComponent(u);
+      return {id:j.id,title:j.title,author:{unique_id:j.author},images:j.images,plays:(hd?j.hd:j.sd).map(rel),play:(j.hd||[])[0]};
+    }
+    if(j.error==='link')break;
+  }
+  // 중계 서버가 막히면, 풀린 긴 주소로 tikwm에 한 번 더 물어본다
+  if(j&&j.id)try{return await getTikwm('https://www.douyin.com/video/'+j.id,hd)}catch(e){}
+  const e=new Error('');e.why=!j?'net':j.error==='link'?'bad':'dyblock';throw e;
+}
+const getInfo=(url,hd)=>isDouyin(url)?getDouyin(url,hd):getTikwm(url,hd);
+async function getTikwm(url,hd){
   let last='';
   for(let a=0;a<4;a++){
     if(a)await sleep(2000*a);
@@ -140,8 +160,10 @@ async function getInfo(url,hd){
 function reason(e){
   if(e.why==='net')return '정보 서버 연결이 잠깐 끊겼어요. 재시도하면 대개 됩니다';
   if(e.why==='limit')return '요청이 몰려 잠시 막혔어요. 몇 초 뒤 재시도하세요';
+  if(e.why==='dysetup')return '도우인 다운로드는 아직 준비 중이에요';
+  if(e.why==='dyblock')return '도우인이 요청을 잠시 막았어요. 조금 뒤 재시도하세요';
   if(e.why==='dl')return '영상 파일을 받지 못했어요. 재시도하거나 직접 여세요';
-  return '영상을 찾지 못했어요 (삭제·비공개·지역 제한 또는 잘못된 주소): '+e.message;
+  return '영상을 찾지 못했어요 (삭제·비공개·지역 제한 또는 잘못된 주소)'+(e.message?': '+e.message:'');
 }
 
 async function save(url,name,bar){
@@ -261,7 +283,7 @@ async function processItem(i){
       st.innerHTML=`사진 게시물 · ${d.images.map((im,k)=>`<a href="${esc(im)}" target="_blank" rel="noopener">${k+1}</a>`).join(' ')}`;
       return false;
     }
-    cands=[hdSel&&d.hdplay,d.play,`https://www.tikwm.com/video/media/${hdSel?'hdplay':'play'}/${d.id}.mp4`].filter(Boolean).map(abs);
+    cands=d.plays||[hdSel&&d.hdplay,d.play,`https://www.tikwm.com/video/media/${hdSel?'hdplay':'play'}/${d.id}.mp4`].filter(Boolean).map(abs);
     const name=fname(d,i);
     st.textContent='다운로드 중…';
     let blob=null;

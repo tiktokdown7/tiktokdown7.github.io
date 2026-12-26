@@ -1,0 +1,127 @@
+// 도우인 전용 중계 서버 (Cloudflare Workers)
+//   GET /info?url=<도우인 주소>  -> 영상 정보
+//   GET /file?u=<영상 파일 주소> -> 영상 파일 전달
+const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1';
+const ORIGINS = ['https://tiktokdown7.github.io'];
+const LINK = /^(?:v|www|m)\.(?:douyin|iesdouyin)\.com$|^(?:ies)?douyin\.com$/;
+const MEDIA = /(?:^|\.)(?:douyinvod\.com|zjcdn\.com|snssdk\.com|amemv\.com|iesdouyin\.com|ixigua\.com|bytecdn\.cn|bytecdn\.com)$/;
+
+const get = (url, opt = {}) => fetch(url, {
+  ...opt,
+  headers: { 'User-Agent': UA, Referer: 'https://www.douyin.com/', ...opt.headers },
+  signal: AbortSignal.timeout(opt.ms || 8000),
+});
+
+const idOf = u => (u.pathname.match(/\/(?:video|note|slides)\/(\d{15,20})/) || [])[1]
+  || ['modal_id', 'aweme_id', 'vid'].map(k => u.searchParams.get(k)).find(v => /^\d{15,20}$/.test(v || ''));
+
+async function findId(raw) {
+  let u = new URL(raw);
+  for (let hop = 0; hop < 6; hop++) {
+    if (!LINK.test(u.hostname)) break;
+    const id = idOf(u);
+    if (id) return id;
+    const r = await get(u, { redirect: 'manual' });
+    const to = r.headers.get('Location');
+    await r.body?.cancel();
+    if (!to) break;
+    u = new URL(to, u);
+  }
+  return null;
+}
+
+async function viaDetail(id) {
+  const q = new URLSearchParams({ aweme_id: id, aid: '6383', device_platform: 'web', version_code: '190500', version_name: '19.5.0' });
+  const r = await get('https://api.amemv.com/aweme/v1/aweme/detail/?' + q);
+  return (await r.json()).aweme_detail;
+}
+async function viaPage(host, id) {
+  const html = await (await get(`https://${host}/share/video/${id}/`)).text();
+  const at = html.indexOf('window._ROUTER_DATA');
+  if (at < 0) throw new Error('no page data');
+  const from = html.indexOf('{', at), end = html.indexOf('</script>', from);
+  const data = JSON.parse(html.slice(from, end).trim().replace(/;$/, ''));
+  for (const v of Object.values(data.loaderData || {})) {
+    const item = v?.videoInfoRes?.item_list?.[0];
+    if (item) return item;
+  }
+  throw new Error('empty page data');
+}
+async function viaFeed(host, id) {
+  const q = new URLSearchParams({ aweme_id: id, aid: '6383', channel: 'douyin', device_platform: 'android', version_code: '110000', version_name: '11.0.0', os_api: '29', os_version: '10' });
+  const r = await get(`https://${host}/aweme/v1/feed/?${q}`);
+  return ((await r.json()).aweme_list || []).find(x => String(x.aweme_id) === id);
+}
+
+const okMedia = s => { try { const u = new URL(s); return /^https?:$/.test(u.protocol) && MEDIA.test(u.hostname); } catch { return false; } };
+
+function shape(id, it) {
+  const v = it.video || {};
+  const images = (it.images || []).map(x => (x.url_list || []).at(-1)).filter(Boolean);
+  // 휴대폰에서 바로 재생되도록 H.264만 고른다 (화질 높은 순)
+  const rates = (v.bit_rate || [])
+    .filter(b => !b.is_h265 && !b.is_bytevc1 && (b.format || 'mp4') === 'mp4')
+    .sort((a, b) => (b.bit_rate || 0) - (a.bit_rate || 0))
+    .flatMap(b => b.play_addr?.url_list || []);
+  const base = [...(v.play_addr_h264?.url_list || []), ...(v.play_addr?.url_list || [])];
+  const clean = l => [...new Set(l.map(s => s.replace('/playwm/', '/play/').replace(/^http:/, 'https:')).filter(okMedia))].slice(0, 6);
+  return {
+    id, title: it.desc || '', author: it.author?.unique_id || it.author?.nickname || 'douyin',
+    images, hd: clean([...rates, ...base]), sd: clean([...base, ...rates.reverse()]),
+  };
+}
+
+async function info(raw) {
+  const id = await findId(raw);
+  if (!id) return { error: 'link' };
+  const tried = [];
+  for (const [name, run] of [
+    ['detail', () => viaDetail(id)],
+    ['page', () => viaPage('www.iesdouyin.com', id)],
+    ['mpage', () => viaPage('m.douyin.com', id)],
+    ['feed', () => viaFeed('api.amemv.com', id)],
+    ['feed2', () => viaFeed('aweme.snssdk.com', id)],
+  ]) {
+    try {
+      const it = await run();
+      if (!it || String(it.aweme_id) !== id) throw new Error('no item');
+      const d = shape(id, it);
+      if (!d.hd.length && !d.images.length) throw new Error('no media');
+      return { ...d, via: name };
+    } catch (e) { tried.push(`${name}: ${e.message}`); }
+  }
+  return { error: 'blocked', id, tried };
+}
+
+async function file(target) {
+  if (!okMedia(target)) return new Response('bad url', { status: 400 });
+  const r = await get(target, { ms: 25000 });
+  const type = r.headers.get('Content-Type') || '';
+  if (!r.ok || !/^(video\/|application\/octet-stream|binary\/)/.test(type)) {
+    await r.body?.cancel();
+    return new Response('upstream ' + r.status, { status: 502 });
+  }
+  const h = new Headers({ 'Content-Type': 'video/mp4' });
+  const len = r.headers.get('Content-Length');
+  if (len) h.set('Content-Length', len);
+  return new Response(r.body, { headers: h });
+}
+
+export default {
+  async fetch(req) {
+    const u = new URL(req.url), origin = req.headers.get('Origin') || '';
+    if (u.pathname === '/') return new Response('douyin relay ok');
+    let res;
+    try {
+      if (origin && !ORIGINS.includes(origin)) res = new Response('forbidden', { status: 403 });
+      else if (u.pathname === '/info') res = Response.json(await info(u.searchParams.get('url') || ''));
+      else if (u.pathname === '/file') res = await file(u.searchParams.get('u') || '');
+      else res = new Response('not found', { status: 404 });
+    } catch (e) { res = Response.json({ error: 'server', message: e.message }, { status: 502 }); }
+    res = new Response(res.body, res);
+    res.headers.set('Access-Control-Allow-Origin', ORIGINS.includes(origin) ? origin : ORIGINS[0]);
+    res.headers.set('Access-Control-Expose-Headers', 'Content-Length');
+    res.headers.set('Cache-Control', 'no-store');
+    return res;
+  },
+};
