@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>일괄 다운로드 앱</title>
+<style>
+:root{color-scheme:dark;--bg:#0d0d10;--card:#18181d;--ink:#f2f2f4;--mute:#a3a3ae;--line:#2d2d35;--pink:#e62750;--ok:#5fd6a0;--bad:#ff7b80}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:28px;line-height:1.1;margin:0 0 6px;font-weight:900}
+.sub{color:var(--mute);margin:0 0 16px;font-size:15px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+textarea{width:100%;height:150px;font:15px/1.5 inherit;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+label{font-size:14px;color:var(--mute);display:flex;gap:6px;align-items:center}
+select{font:inherit;font-size:15px;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
+button{font:inherit;font-weight:700;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--ink)}
+button:disabled{opacity:.5}.go{background:var(--pink);border-color:var(--pink);color:#fff;width:100%;min-height:54px;font-size:17px;margin-top:12px}
+#count{margin-left:auto;color:var(--mute);font-size:14px}
+#msg{font-weight:700;margin:14px 2px 0}#msg:empty{display:none}
+#list{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:10px}
+.item{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+.num{font-weight:900;color:var(--mute);text-align:right}
+.t,.u{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.t{font-weight:700}.u{font-size:13px;color:var(--mute)}
+.tag{display:inline-block;margin-right:6px;padding:0 7px;border-radius:6px;font-size:12px;line-height:20px;color:#fff;background:#3a3a44}.tag.dy{background:#1b66d6}.tag.xhs{background:#d3203a}
+.bar{height:4px;background:var(--line);border-radius:4px;margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--pink)}
+.st{font-size:13px;font-weight:700;text-align:right}.why{font-size:13px;color:var(--bad)}.why:empty{display:none}
+.st button{min-height:40px;padding:0 12px;font-size:14px}.play{color:var(--ok);border-color:var(--ok)}.rt{background:var(--pink);border-color:var(--pink);color:#fff}
+.note{font-size:13px;color:var(--mute);margin-top:20px}a{color:var(--pink)}
+.get{display:block;text-align:center;background:var(--pink);color:#fff;font-weight:700;text-decoration:none;border-radius:12px;padding:15px;margin-top:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>일괄 다운로드</h1>
+  <div id="noapp" hidden><p class="sub">이 화면은 안드로이드 앱에서만 작동해요. 틱톡, 도우인, 샤오홍슈 영상을 한꺼번에 받아 갤러리에 저장하는 앱이에요.</p><a class="get" href="/app.apk" download>안드로이드 앱 내려받기</a><p class="note">안드로이드 10 이상에서 쓸 수 있어요.</p></div>
+  <div id="ui" hidden>
+    <p class="sub">틱톡, 도우인, 샤오홍슈 주소를 섞어 붙여 넣으세요. 줄을 바꾸지 않아도 돼요.</p>
+    <div class="card">
+      <textarea id="urls" aria-label="영상 주소" placeholder="여기에 주소나 공유 문구를 붙여 넣으세요"></textarea>
+      <div class="row"><button id="paste">붙여넣기</button><button id="clear">비우기</button><span id="count">링크 0개</span></div>
+      <div class="row"><label>화질<select id="q"><option value="hd">고화질 (HD)</option><option value="sd">일반</option></select></label><label>동시에<select id="par"><option value="1">1개씩</option><option value="3" selected>3개씩</option><option value="5">5개씩</option></select></label></div>
+      <button class="go" id="start">일괄 다운</button>
+    </div>
+    <p id="msg" role="status"></p>
+    <button class="go" id="again" hidden>실패한 영상 모두 재시도</button>
+    <ul id="list"></ul>
+    <p class="note">받은 영상은 갤러리의 "일괄다운로드" 앨범에 저장돼요. 다 받을 때까지 앱을 켜 두세요. 본인 영상이나 허락받은 영상만 받아 주세요.</p>
+  </div>
+</div>
+<script>
+{
+const $=s=>document.querySelector(s),N=window.Native,sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const RELAY='https://douyin-down7.vanillas2ky7.workers.dev';
+$(N?'#ui':'#noapp').hidden=false;
+if(N){
+/* 앱과 주고받기 */
+const wait={};let seq=0;
+window.__n=(id,v)=>{const w=wait[id];if(!w)return;if(w.step&&v.got!==undefined)return w.step(v);delete wait[id];w.ok(v)};
+const call=(run,step)=>new Promise(ok=>{const id='c'+(++seq);wait[id]={ok,step};run(id)});
+const http=(url,{body='',ref='',stop=''}={})=>call(id=>N.http(id,url,body,ref,stop));
+const fail=(why,detail)=>Object.assign(new Error(detail||why),{why});
+
+/* 주소 찾기 */
+const SITES=[['틱톡','tt',/^https?:\/\/([\w-]+\.)*tiktok\.com\//i],['도우인','dy',/^https?:\/\/([\w-]+\.)*(ies)?douyin\.com\//i],['샤오홍슈','xhs',/^https?:\/\/([\w-]+\.)*(xhslink\.(com|cn)|xiaohongshu\.com|rednote\.com)\//i]];
+const site=u=>SITES.find(s=>s[2].test(u)),ta=$('#urls');
+function parse(){
+  const out=new Set(),re=/https?:\/\/[^\s"'<>\u0080-\uffff]+?(?=https?:\/\/|[\s"'<>\u0080-\uffff]|$)/gi;
+  for(const m of ta.value.matchAll(re)){const u=m[0].replace(/[),.;!]+$/,'');if(site(u))out.add(u)}
+  return [...out];
+}
+const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){}};
+function count(){$('#count').textContent='링크 '+parse().length+'개';store('urls',ta.value)}
+
+/* 틱톡 */
+let next=0;
+async function slot(){const n=Date.now(),w=Math.max(0,next-n);next=Math.max(n,next)+1100;if(w)await sleep(w)}
+async function tikwm(url,hd){
+  let last='net';
+  for(let a=0;a<4;a++){
+    if(a)await sleep(1500*a);
+    await slot();
+    const r=await http('https://www.tikwm.com/api/',{body:new URLSearchParams({url,hd:hd?'1':'0'}).toString()});
+    let j;try{j=JSON.parse(r.body)}catch(e){last='net';continue}
+    if(j.code===0&&j.data){
+      const d=j.data,abs=u=>u&&(u.startsWith('http')?u:'https://www.tikwm.com'+u);
+      if(d.images&&d.images.length)throw fail('photo');
+      return {id:d.id,title:d.title,author:d.author&&d.author.unique_id,groups:[hd&&d.hdplay,d.play,d.wmplay].filter(Boolean).map(u=>[abs(u)]),ref:'https://www.tikwm.com/'};
+    }
+    if(/limit|busy|frequen/i.test(j.msg||'')){last='limit';continue}
+    throw fail('gone',j.msg);
+  }
+  throw fail(last);
+}
+
+/* 도우인 */
+const secure=l=>[...new Set((l||[]).filter(Boolean).map(s=>s.replace('/playwm/','/play/').replace(/^http:/,'https:')))];
+function dyShape(id,it,hd){
+  if((it.images||[]).length)throw fail('photo');
+  const v=it.video||{},rates=(v.bit_rate||[]).filter(b=>!b.is_h265&&!b.is_bytevc1&&(b.format||'mp4')==='mp4').sort((a,b)=>(b.bit_rate||0)-(a.bit_rate||0)).map(b=>b.play_addr&&b.play_addr.url_list);
+  const base=[v.play_addr_h264&&v.play_addr_h264.url_list,v.play_addr&&v.play_addr.url_list];
+  const groups=(hd?[...rates,...base]:[...base,...rates.reverse()]).map(secure).filter(g=>g.length).slice(0,5);
+  if(!groups.length)throw fail('block');
+  return {id,title:it.desc,author:it.author&&(it.author.unique_id||it.author.nickname),groups,ref:'https://www.douyin.com/'};
+}
+async function douyin(url,hd){
+  const ID='/(?:video|note|slides)/\\d{15,20}|(?:modal_id|aweme_id)=\\d{15,20}';
+  const r=await http(url,{stop:ID,ref:'https://www.douyin.com/'}),id=((r.url||'').match(/\d{15,20}/)||[])[0];
+  if(id){
+    try{
+      const q='aweme_id='+id+'&aid=6383&device_platform=web&version_code=190500&version_name=19.5.0';
+      const it=JSON.parse((await http('https://api.amemv.com/aweme/v1/aweme/detail/?'+q,{ref:'https://www.douyin.com/'})).body).aweme_detail;
+      if(it&&String(it.aweme_id)===id)return dyShape(id,it,hd);
+    }catch(e){if(e.why==='photo')throw e}
+  }
+  // 직접 안 되면 중계 서버로 한 번 더
+  const b=await http(RELAY+'/info?url='+encodeURIComponent(url));
+  let j;try{j=JSON.parse(b.body)}catch(e){throw fail(r.error&&!r.url?'net':'block')}
+  if(j.error)throw fail(j.error==='link'?'gone':'block');
+  if(j.images&&j.images.length&&!j.hd.length)throw fail('photo');
+  return {id:j.id,title:j.title,author:j.author,groups:[...((hd?j.hdg:j.sdg)||[]),...j.hd.slice(0,2).map(u=>[RELAY+'/file?u='+encodeURIComponent(u)])],ref:'https://www.douyin.com/'};
+}
+
+/* 샤오홍슈: 공유 페이지에 들어 있는 정보를 읽는다 */
+function xhsNote(html){
+  const at=(html||'').indexOf('window.__INITIAL_STATE__');if(at<0)return null;
+  const from=html.indexOf('{',at),end=html.indexOf('<\/script>',from);
+  let s;try{s=JSON.parse(html.slice(from,end).trim().replace(/;$/,'').replace(/([:,[]\s*)(?:undefined|NaN|new (?:Map|Set)\((?:\[\])?\))(?=\s*[,}\]])/g,'$1null'))}catch(e){return null}
+  const m=s.noteData&&s.noteData.data&&s.noteData.data.noteData;
+  if(m&&(m.video||m.imageList))return m;
+  return Object.values((s.note&&s.note.noteDetailMap)||{}).map(x=>x&&x.note).find(n=>n&&(n.video||(n.imageList||[]).length))||null;
+}
+async function xhs(url,hd){
+  let r=await http(url),n=xhsNote(r.body);
+  if(!n){const p=await call(id=>N.page(id,url));n=xhsNote(p.body);if(n||p.url)r=p}
+  if(!n)throw fail(r.error&&!r.url?'net':/404/.test(r.url||'')?'gone':'block',r.url||r.error);
+  const st=(n.video&&n.video.media&&n.video.media.stream)||{},key=n.video&&n.video.consumer&&n.video.consumer.originVideoKey;
+  const sort=l=>[...(l||[])].sort((a,b)=>(b.avgBitrate||b.size||0)-(a.avgBitrate||a.size||0)).map(x=>[x.masterUrl,...(x.backupUrls||[])]);
+  const ori=key?[['bd','hw','qc'].map(h=>`https://sns-video-${h}.xhscdn.com/${key}`)]:[],rest=[...sort(st.h265),...sort(st.h264)];
+  const groups=(hd?[...ori,...rest]:[...rest,...ori]).map(secure).filter(g=>g.length).slice(0,6);
+  if(!groups.length)throw fail('photo');
+  return {id:n.noteId||((r.url||'').match(/[0-9a-f]{24}/)||[''])[0],title:n.title||n.desc,author:n.user&&(n.user.nickName||n.user.nickname),groups,ref:'https://www.xiaohongshu.com/'};
+}
+
+/* 진행 */
+const WHY={net:'인터넷 연결이 끊겼거나 서버가 답하지 않아요',limit:'요청이 몰려 잠시 막혔어요. 몇 초 뒤 재시도하세요',gone:'영상을 찾지 못했어요 (삭제, 비공개 또는 잘못된 주소)',photo:'사진 게시물이라 영상이 없어요',dl:'영상 파일을 받지 못했어요. 재시도해 보세요'};
+let urls=[],done=[],busy=false;
+const row=i=>{const li=$('#list').children[i],f=c=>li.querySelector(c);return {t:f('.t'),why:f('.why'),bar:f('.bar i'),st:f('.st')}};
+function fname(d,i,s){
+  const c=(x,n)=>Array.from(String(x||'').replace(/[\\/:*?"<>|#\u0000-\u001f]+/g,' ').replace(/\s+/g,' ').trim()).slice(0,n).join('').trim().replace(/\s/g,'_');
+  return `${String(i+1).padStart(2,'0')}_${s[0]}_${c(d.author,20)}_${c(d.title,30)||'video'}_${String(d.id||Date.now()).slice(-6)}.mp4`;
+}
+async function one(i){
+  const x=row(i),s=site(urls[i]),hd=$('#q').value==='hd';
+  x.st.textContent='확인 중…';x.why.textContent='';x.bar.style.width='0';
+  try{
+    const d=await {tt:tikwm,dy:douyin,xhs}[s[1]](urls[i],hd);
+    x.t.textContent=(d.author?'@'+d.author+' · ':'')+(d.title||'(제목 없음)');
+    x.st.textContent='받는 중…';
+    const r=await call(id=>N.download(id,JSON.stringify(d.groups),fname(d,i,s),d.ref),v=>{x.bar.style.width=v.got/v.total*100+'%';x.st.textContent=Math.floor(v.got/v.total*100)+'%'});
+    if(!r.done)throw fail('dl',r.error);
+    done[i]=true;x.bar.style.width='100%';
+    x.st.innerHTML=`<button class="play" data-u="${esc(r.uri)}">저장됨 ✓</button>`;
+  }catch(e){
+    done[i]=false;
+    if(x.t.textContent==='대기 중')x.t.textContent='실패';
+    x.why.textContent=e.why==='block'?s[0]+'에서 열어 주지 않았어요. 앱에서 공유 주소를 새로 복사해 넣어 보세요':(WHY[e.why]||'오류가 났어요: '+e.message);
+    if(e.why==='dl'&&e.message)x.why.textContent+=' ('+e.message.slice(0,80)+')';
+    x.st.innerHTML=e.why==='photo'?'':`<button class="rt" data-i="${i}">재시도</button>`;
+  }
+  sum();
+}
+function sum(){const ok=done.filter(Boolean).length,bad=done.filter(v=>v===false).length;$('#msg').textContent=`${urls.length}개 중 ${ok}개 저장됨`+(bad?` · 실패 ${bad}개`:'')+(busy?' · 받는 중':'');$('#again').hidden=busy||!bad}
+async function run(idx){
+  busy=true;$('#start').disabled=true;N.keepOn(true);sum();
+  let p=0;const w=async()=>{while(p<idx.length)await one(idx[p++])};
+  await Promise.all(Array.from({length:Math.min(+$('#par').value||3,idx.length)},w));
+  busy=false;$('#start').disabled=false;N.keepOn(false);sum();
+}
+$('#start').onclick=()=>{
+  ta.blur();urls=parse();done=[];
+  if(!urls.length){$('#msg').textContent='틱톡, 도우인, 샤오홍슈 주소를 찾지 못했어요';return}
+  $('#list').innerHTML=urls.map((u,i)=>`<li class="item"><span class="num">${i+1}</span><div><div class="t">대기 중</div><div class="u"><b class="tag ${site(u)[1]}">${site(u)[0]}</b>${esc(u)}</div><div class="why"></div><div class="bar"><i></i></div></div><span class="st"></span></li>`).join('');
+  run(urls.map((u,i)=>i));
+};
+$('#again').onclick=()=>run(urls.map((u,i)=>i).filter(i=>!done[i]));
+$('#list').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.u)N.play(b.dataset.u);else if(!busy)run([+b.dataset.i])};
+const add=t=>{if(t.trim()){ta.value=(ta.value.trim()?ta.value.trim()+'\n':'')+t.trim();count()}};
+$('#paste').onclick=()=>add(N.clip());
+$('#clear').onclick=()=>{if(busy)return;ta.value='';$('#list').innerHTML='';$('#msg').textContent='';$('#again').hidden=true;count()};
+window.onShared=()=>add(N.shared());
+ta.value=store('urls')||'';for(const k of['q','par']){const v=store(k);if(v)$('#'+k).value=v;$('#'+k).onchange=e=>store(k,e.target.value)}
+ta.oninput=count;count();onShared();
+}
+}
+</script>
+</body>
+</html>

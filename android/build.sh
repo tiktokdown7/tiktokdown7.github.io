@@ -1,0 +1,16 @@
+#!/bin/bash
+# 서명 전 설치 파일을 만든다: android/build/app-unsigned.apk
+set -euo pipefail
+cd "$(dirname "$0")"; rm -rf build; mkdir -p build/{gen,classes,assets}
+BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | grep -v rc | sort -V | tail -1)
+JAR=$(ls "$ANDROID_HOME"/platforms/android-3[4-9]*/android.jar | sort -V | tail -1)
+echo "tools $BT / $JAR"
+cp ../app/index.html build/assets/
+"$BT/aapt2" compile --dir res -o build/res.zip
+"$BT/aapt2" link -I "$JAR" --manifest AndroidManifest.xml -A build/assets --java build/gen -o build/base.apk \
+  --min-sdk-version 29 --target-sdk-version 34 --version-code "${CODE:-1}" --version-name "1.${CODE:-1}" build/res.zip
+javac -nowarn -encoding UTF-8 --release 11 -classpath "$JAR" -d build/classes $(find src build/gen -name '*.java')
+"$BT/d8" --release --lib "$JAR" --min-api 29 --output build $(find build/classes -name '*.class')
+(cd build && zip -qj base.apk classes.dex)
+"$BT/zipalign" -f -p 4 build/base.apk build/app-unsigned.apk
+cp "$BT/lib/apksigner.jar" build/

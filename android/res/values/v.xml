@@ -1,0 +1,2 @@
+<resources><color name="pink">#fe2c55</color><color name="dark">#0d0d10</color>
+<style name="App" parent="@android:style/Theme.Material.NoActionBar"><item name="android:windowBackground">@color/dark</item><item name="android:statusBarColor">@color/dark</item><item name="android:navigationBarColor">@color/dark</item></style></resources>

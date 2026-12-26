@@ -1,0 +1,38 @@
+name: android
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      LINKS: "https://v.douyin.com/fJBeM6nhPjQ/ https://v.douyin.com/d-5lRFfzs40/ https://vt.tiktok.com/ZSGYAksPu/ https://vt.tiktok.com/ZSGYAHKLY/"
+    steps:
+      - uses: actions/checkout@v4
+      - name: build
+        run: |
+          mkdir -p out
+          CODE=${{ github.run_number }} android/build.sh 2>&1 | tee out/build.txt
+          keytool -genkeypair -keystore d.jks -storepass android -keypass android -alias d -dname CN=test -keyalg RSA -validity 9999 2>/dev/null
+          java -jar android/build/apksigner.jar sign --ks d.jks --ks-pass pass:android --out android/build/app-debug.apk android/build/app-unsigned.apk
+          cp android/build/app-unsigned.apk android/build/apksigner.jar out/
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: try on a virtual phone
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: bash android/test.sh
+      - name: hand over the results
+        if: always()
+        run: |
+          cd out && git init -q -b build-out && git add -A && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "build ${{ github.run_number }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" build-out
