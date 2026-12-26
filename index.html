@@ -235,7 +235,7 @@ async function setDir(d){
 if(canDir)store('readonly',k=>k.get('dir')).then(d=>{if(d&&!saveDir){saveDir=d;showDir()}}).catch(()=>{});
 async function pickDir(){
   try{await setDir(await window.showDirectoryPicker({id:'tiktok',mode:'readwrite',startIn:'downloads'}));return true}
-  catch(e){msg.textContent=e.name==='AbortError'?'폴더 선택이 취소됐어요. 저장된 영상은 없어요.':'폴더를 열지 못했어요. 아래 "하나씩 저장" 버튼을 쓰세요. ('+e.message+')';return false}
+  catch(e){msg.textContent=e.name==='AbortError'?'폴더를 고르지 않아 저장하지 않았어요. 폴더 창이 안 뜨면 크롬에서 주소창 왼쪽 아이콘 → 권한 → "파일 수정"을 허용으로 바꾸세요.':'폴더를 열지 못했어요. 아래 "하나씩 저장" 버튼을 쓰세요. ('+e.message+')';return false}
 }
 async function dirAllowed(){
   try{
@@ -248,8 +248,8 @@ async function saveToDir(){
   const idx=ready();if(!idx.length)return;
   if(!saveDir&&!await pickDir())return;
   if(!await dirAllowed()){
-    dirBtn.hidden=true;$('#dirhint').hidden=true;zipBtn.className='go';
-    msg.textContent='이 브라우저가 폴더 저장을 막았어요. 아래 "하나씩 저장"을 영상 수만큼 눌러 주세요.';return
+    await setDir(null);
+    msg.textContent='폴더 저장이 허용되지 않았어요. 버튼을 다시 눌러 폴더를 고르고 "허용"을 누르세요. 그래도 안 되면 크롬에서 이 사이트를 열고 주소창 왼쪽 아이콘 → 권한 → "파일 수정"을 허용으로 바꾸세요.';return
   }
   dirBtn.disabled=true;let ok=0,err=null;
   for(let k=0;k<idx.length;k++){
