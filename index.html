@@ -168,7 +168,7 @@ async function getTikwm(url,hd){
 function reason(e){
   if(e.why==='net')return '정보 서버 연결이 잠깐 끊겼어요. 재시도하면 대개 됩니다';
   if(e.why==='limit')return '요청이 몰려 잠시 막혔어요. 몇 초 뒤 재시도하세요';
-  if(e.why==='xhs')return '샤오홍슈가 외부 접속을 막아서 여기서는 받을 수 없어요';
+  if(e.why==='xhs')return '샤오홍슈는 사이트에서 받을 수 없어요. 안드로이드 앱에서 받아 보세요';
   if(e.why==='block')return e.site+'에서 영상을 가져오지 못했어요. 조금 뒤 재시도하고, 계속 안 되면 앱에서 공유 주소를 새로 복사해 넣으세요';
   if(e.why==='dl')return '영상 파일을 받지 못했어요. 재시도하거나 직접 여세요';
   return '영상을 찾지 못했어요 (삭제·비공개·지역 제한 또는 잘못된 주소)'+(e.message?': '+e.message:'');
@@ -355,7 +355,7 @@ async function processItem(i){
     if(t.textContent==='대기 중')t.textContent='실패';
     why.textContent=reason(e);
     st.className='st bad';
-    if(e.why==='xhs'){st.innerHTML=`<a href="${esc(urls[i])}" target="_blank" rel="noopener">원본 열기</a>`;return false}
+    if(e.why==='xhs'){st.innerHTML=`<a href="/app/" target="_blank" rel="noopener">앱 받기</a>`;return false}
     st.innerHTML=`<button class="rt" type="button" data-i="${i}">재시도</button>`+(cands[0]?` <a href="${esc(cands[0])}" target="_blank" rel="noopener">직접 열기</a>`:'');
     return false;
   }
