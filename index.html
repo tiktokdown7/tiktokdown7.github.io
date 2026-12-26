@@ -31,6 +31,7 @@ button{font:inherit;font-weight:700;min-height:44px;padding:0 20px;border-radius
 .item{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
 .num{font-weight:900;color:var(--mute);text-align:right}
 .t{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tag{display:inline-block;margin-right:6px;padding:0 7px;border-radius:6px;font-size:12px;line-height:20px;color:#fff;background:#111}.tag.tt{background:light-dark(#111,#3a3a44)}.tag.dy{background:#1b66d6}.tag.xhs{background:#d3203a}
 .u{font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar{height:4px;background:var(--line);border-radius:4px;margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cyan),var(--pink));transition:width .2s}
 .st{font-size:13px;font-weight:700;white-space:nowrap;text-align:right}
@@ -49,10 +50,10 @@ button{font:inherit;font-weight:700;min-height:44px;padding:0 20px;border-radius
 <body>
 <div class="wrap">
   <h1><span>틱톡</span> 일괄 다운로드</h1>
-  <p class="sub">틱톡이나 도우인 주소를 붙여 넣고(줄바꿈·띄어쓰기 없이 붙여도 됩니다) 불러오기를 누르세요. 다 불러온 뒤 맨 아래 버튼으로 한 번에 저장합니다.</p>
+  <p class="sub">틱톡, 도우인, 샤오홍슈 주소를 붙여 넣고(줄바꿈·띄어쓰기 없이 붙여도 됩니다) 불러오기를 누르세요. 다 불러온 뒤 맨 아래 버튼으로 한 번에 저장합니다.</p>
 
   <div class="card">
-    <textarea id="urls" placeholder="https://www.tiktok.com/@user/video/1234567890&#10;https://vt.tiktok.com/ZSxxxxxx/&#10;https://v.douyin.com/xxxxxxx/"></textarea>
+    <textarea id="urls" placeholder="https://www.tiktok.com/@user/video/1234567890&#10;https://vt.tiktok.com/ZSxxxxxx/&#10;https://v.douyin.com/xxxxxxx/&#10;https://xhslink.com/o/xxxxxxx"></textarea>
     <div class="row">
       <span class="count" id="count">링크 0개</span>
       <label>화질
@@ -99,12 +100,15 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 try{ta.value=localStorage.getItem('tt-urls')||'';const v=localStorage.getItem('tt-par');if(v)$('#par').value=v}catch(e){}
 $('#par').addEventListener('change',()=>{try{localStorage.setItem('tt-par',$('#par').value)}catch(e){}});
 
+// 주소가 어느 사이트 것인지
+const SITES=[['틱톡','tt',/^https?:\/\/([\w-]+\.)*tiktok\.com\//i],['도우인','dy',/^https?:\/\/([\w-]+\.)*(ies)?douyin\.com\//i],['샤오홍슈','xhs',/^https?:\/\/([\w-]+\.)*(xhslink\.(com|cn)|xiaohongshu\.com|rednote\.com)\//i]];
+function site(u){return SITES.find(s=>s[2].test(u))}
 function parse(){
   const seen=new Set(),out=[];
   const re=/https?:\/\/[^\s"'<>\u0080-￿]+?(?=https?:\/\/|[\s"'<>\u0080-￿]|$)/gi;
   for(const m of ta.value.matchAll(re)){
     const u=m[0].replace(/[),.;!]+$/,'');
-    if(!/(tiktok\.com|douyin\.com)/i.test(u))continue;
+    if(!site(u))continue;
     if(!seen.has(u)){seen.add(u);out.push(u)}
   }
   return out;
@@ -125,11 +129,9 @@ function fname(d,i){
   return `${String(i+1).padStart(2,'0')}_${who}_${short||'video'}_${id}.mp4`.replace(/\s/g,'_');
 }
 
-// 도우인 중계 서버 주소 (worker/index.js 를 배포한 주소)
+// 도우인·샤오홍슈 중계 서버 주소 (worker/index.js 를 배포한 주소)
 const DOUYIN_API='https://douyin-down7.vanillas2ky7.workers.dev';
-const isDouyin=u=>/^https?:\/\/([a-z]+\.)?(ies)?douyin\.com\//i.test(u);
-async function getDouyin(url,hd){
-  if(!DOUYIN_API)try{return await getTikwm(url,hd)}catch(x){const e=new Error('');e.why=x.why==='bad'?'dysetup':x.why;throw e}
+async function getRelay(url,hd){
   let j=null;
   for(let a=0;a<3;a++){
     if(a)await sleep(1500*a);
@@ -142,9 +144,9 @@ async function getDouyin(url,hd){
   }
   // 중계 서버가 막히면, 풀린 긴 주소로 tikwm에 한 번 더 물어본다
   if(j&&j.id)try{return await getTikwm('https://www.douyin.com/video/'+j.id,hd)}catch(e){}
-  const e=new Error('');e.why=!j?'net':j.error==='link'?'bad':'dyblock';throw e;
+  const e=new Error('');e.why=!j?'net':j.error==='link'?'bad':'block';e.site=site(url)[0];throw e;
 }
-const getInfo=(url,hd)=>isDouyin(url)?getDouyin(url,hd):getTikwm(url,hd);
+const getInfo=(url,hd)=>site(url)[1]==='tt'?getTikwm(url,hd):getRelay(url,hd);
 async function getTikwm(url,hd){
   let last='';
   for(let a=0;a<4;a++){
@@ -164,8 +166,7 @@ async function getTikwm(url,hd){
 function reason(e){
   if(e.why==='net')return '정보 서버 연결이 잠깐 끊겼어요. 재시도하면 대개 됩니다';
   if(e.why==='limit')return '요청이 몰려 잠시 막혔어요. 몇 초 뒤 재시도하세요';
-  if(e.why==='dysetup')return '도우인 다운로드는 아직 준비 중이에요';
-  if(e.why==='dyblock')return '도우인이 요청을 잠시 막았어요. 조금 뒤 재시도하세요';
+  if(e.why==='block')return e.site+'에서 영상을 가져오지 못했어요. 조금 뒤 재시도하고, 계속 안 되면 앱에서 공유 주소를 새로 복사해 넣으세요';
   if(e.why==='dl')return '영상 파일을 받지 못했어요. 재시도하거나 직접 여세요';
   return '영상을 찾지 못했어요 (삭제·비공개·지역 제한 또는 잘못된 주소)'+(e.message?': '+e.message:'');
 }
@@ -372,10 +373,10 @@ retryAll.addEventListener('click',async()=>{
 });
 btn.addEventListener('click',async()=>{
   urls=parse();
-  if(!urls.length){cnt.textContent='틱톡·도우인 주소를 찾지 못했어요';return}
+  if(!urls.length){cnt.textContent='틱톡·도우인·샤오홍슈 주소를 찾지 못했어요';return}
   hdSel=$('#q').value==='hd';
   btn.disabled=true;files=[];tapped=new Set();msg.textContent='';zipBox.hidden=true;retryAll.hidden=true;
-  list.innerHTML=urls.map((u,i)=>`<li class="item"><span class="num">${i+1}</span><div><div class="t">대기 중</div><div class="u">${esc(u)}</div><div class="why"></div><div class="bar"><i></i></div></div><span class="st">대기</span></li>`).join('');
+  list.innerHTML=urls.map((u,i)=>`<li class="item"><span class="num">${i+1}</span><div><div class="t">대기 중</div><div class="u"><b class="tag ${site(u)[1]}">${site(u)[0]}</b>${esc(u)}</div><div class="why"></div><div class="bar"><i></i></div></div><span class="st">대기</span></li>`).join('');
   await pool(urls.map((u,i)=>i),par());
   summary();
   btn.disabled=false;
