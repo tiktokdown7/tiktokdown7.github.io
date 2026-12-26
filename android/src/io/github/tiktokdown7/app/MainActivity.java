@@ -139,7 +139,7 @@ public class MainActivity extends Activity {
   }
 
   JSONObject save(String id, JSONArray groups, String name, String referer) throws Exception {
-    File tmp = File.createTempFile("v", ".mp4", getCacheDir());
+    File tmp = File.createTempFile("video", ".mp4", getCacheDir());
     String err = "no url";
     try {
       for (int g = 0; g < groups.length(); g++) {

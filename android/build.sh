@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"; rm -rf build; mkdir -p build/{gen,classes,assets}
 BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | grep -v rc | sort -V | tail -1)
-JAR=$(ls "$ANDROID_HOME"/platforms/android-3[4-9]*/android.jar | sort -V | tail -1)
+JAR=$(ls -d "$ANDROID_HOME"/platforms/android-*/android.jar | grep -E 'android-3[4-7](\.[0-9]+)?/' | sort -V | tail -1)
 echo "tools $BT / $JAR"
 cp ../app/index.html build/assets/
 "$BT/aapt2" compile --dir res -o build/res.zip
