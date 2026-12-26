@@ -122,7 +122,7 @@ function fname(d,i){
 }
 
 // 도우인 중계 서버 주소 (worker/index.js 를 배포한 주소)
-const DOUYIN_API='';
+const DOUYIN_API='https://douyin-down7.vanillas2ky7.workers.dev';
 const isDouyin=u=>/^https?:\/\/([a-z]+\.)?(ies)?douyin\.com\//i.test(u);
 async function getDouyin(url,hd){
   if(!DOUYIN_API)try{return await getTikwm(url,hd)}catch(x){const e=new Error('');e.why=x.why==='bad'?'dysetup':x.why;throw e}
