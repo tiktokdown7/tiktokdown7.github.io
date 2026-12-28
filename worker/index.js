@@ -114,6 +114,20 @@ async function file(target, range) {
   return new Response(r.body, { status: r.status, headers: h });
 }
 
+// 틱톡 짧은 주소가 가리키는 긴 주소만 알려준다
+async function resolve(raw) {
+  let u = new URL(raw);
+  for (let hop = 0; hop < 4; hop++) {
+    if (!/^(vt|vm|www|m)\.tiktok\.com$/.test(u.hostname) || /\/(video|photo)\/\d+/.test(u.pathname)) break;
+    const r = await fetch(u, { redirect: 'manual', signal: AbortSignal.timeout(8000), headers: { 'User-Agent': UA } });
+    const to = r.headers.get('Location');
+    await r.body?.cancel();
+    if (!to) break;
+    u = new URL(to, u);
+  }
+  return { url: /(^|\.)tiktok\.com$/.test(u.hostname) ? u.origin + u.pathname : '' };
+}
+
 export default {
   async fetch(req) {
     const u = new URL(req.url), origin = req.headers.get('Origin') || '';
@@ -122,6 +136,7 @@ export default {
     try {
       if (origin && !ORIGINS.includes(origin)) res = new Response('forbidden', { status: 403 });
       else if (u.pathname === '/info') res = Response.json(await info(u.searchParams.get('url') || ''));
+      else if (u.pathname === '/resolve') res = Response.json(await resolve(u.searchParams.get('url') || ''));
       else if (u.pathname === '/file') res = await file(u.searchParams.get('u') || '', u.searchParams.get('r') || '');
       else res = new Response('not found', { status: 404 });
     } catch (e) { res = Response.json({ error: 'server', message: e.message }, { status: 502 }); }

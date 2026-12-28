@@ -23,7 +23,8 @@ button:disabled{opacity:.5}.go{background:var(--pink);border-color:var(--pink);c
 #list{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:10px}
 .item{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
 .num{font-weight:900;color:var(--mute);text-align:right}
-.t,.u{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.t{font-weight:700}.u{font-size:13px;color:var(--mute)}
+.t,.u{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.t{font-weight:700}.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#f2f2f4;color:#111;font-weight:700;padding:11px 18px;border-radius:22px;white-space:nowrap}
+.upd{border:1px solid var(--pink);border-radius:14px;padding:12px 14px;margin:0 0 14px;font-size:15px}.u{padding:4px 0;font-size:13px;color:var(--mute)}
 .tag{display:inline-block;margin-right:6px;padding:0 7px;border-radius:6px;font-size:12px;line-height:20px;color:#fff;background:#3a3a44}.tag.dy{background:#1b66d6}.tag.xhs{background:#d3203a}
 .bar{height:4px;background:var(--line);border-radius:4px;margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--pink)}
 .st{font-size:13px;font-weight:700;text-align:right}.why{font-size:13px;color:var(--bad)}.why:empty{display:none}
@@ -37,6 +38,7 @@ button:disabled{opacity:.5}.go{background:var(--pink);border-color:var(--pink);c
   <h1>일괄 다운로드</h1>
   <div id="noapp" hidden><p class="sub">이 화면은 안드로이드 앱에서만 작동해요. 틱톡, 도우인, 샤오홍슈 영상을 한꺼번에 받아 갤러리에 저장하는 앱이에요.</p><a class="get" href="/app.apk" download>안드로이드 앱 내려받기</a><p class="note">안드로이드 10 이상에서 쓸 수 있어요.</p></div>
   <div id="ui" hidden>
+    <div class="upd" id="upd" hidden>새 버전이 나왔어요. 일부 틱톡 영상은 새 버전에서만 받아져요. <a href="/app.apk">업데이트 받기</a></div>
     <p class="sub">틱톡, 도우인, 샤오홍슈 주소를 섞어 붙여 넣으세요. 줄을 바꾸지 않아도 돼요.</p>
     <div class="card">
       <textarea id="urls" aria-label="영상 주소" placeholder="여기에 주소나 공유 문구를 붙여 넣으세요"></textarea>
@@ -58,6 +60,7 @@ const RELAY='https://douyin-down7.vanillas2ky7.workers.dev';
 $(N?'#ui':'#noapp').hidden=false;
 if(N){
 /* 앱과 주고받기 */
+const V=N.version();$('#upd').hidden=V>1;
 const wait={};let seq=0;
 window.__n=(id,v)=>{const w=wait[id];if(!w)return;if(w.step&&v.got!==undefined)return w.step(v);delete wait[id];w.ok(v)};
 const call=(run,step)=>new Promise(ok=>{const id='c'+(++seq);wait[id]={ok,step};run(id)});
@@ -94,6 +97,32 @@ async function tikwm(url,hd){
     throw fail('gone',j.msg);
   }
   throw fail(last);
+}
+
+// tikwm 이 못 찾는 영상은 긴 주소로 다시 묻고, 그래도 안 되면 휴대폰에서 틱톡 페이지를 직접 열어 읽는다
+async function tiktok(url,hd){
+  let first;
+  try{return await tikwm(url,hd)}catch(e){if(e.why==='photo')throw e;first=e}
+  let long='';
+  if(V>1)long=(await http(url,{stop:'/(?:video|photo)/\\d+'})).url||'';
+  else try{long=JSON.parse((await http(RELAY+'/resolve?url='+encodeURIComponent(url))).body).url||''}catch(e){}
+  long=(long.match(/^https:\/\/www\.tiktok\.com\/@[^/?]*\/(?:video|photo)\/\d+/)||[''])[0];
+  if(long.includes('/photo/'))throw fail('photo');
+  if(long&&long!==url&&first.why==='gone')try{return await tikwm(long,hd)}catch(e){if(e.why==='photo')throw e}
+  if(V<2)throw first.why==='gone'?fail('update'):first;
+  return ttPage(long||url,hd);
+}
+function deep(o,k,n=0){if(!o||typeof o!=='object'||n>7)return null;if(o[k])return o[k];for(const v of Object.values(o)){const r=deep(v,k,n+1);if(r)return r}return null}
+async function ttPage(url,hd){
+  const p=await call(id=>N.page(id,url));let it=null;
+  try{it=deep(JSON.parse(p.body),'itemStruct')}catch(e){}
+  if(it&&it.imagePost)throw fail('photo');
+  const v=(it&&it.video)||{},src=a=>a&&(typeof a==='string'?a:a.src);
+  const rates=[...(v.bitrateInfo||[])].sort((a,b)=>(b.Bitrate||0)-(a.Bitrate||0)).map(b=>b.PlayAddr&&b.PlayAddr.UrlList);
+  const one=[[src(v.playAddr)],[p.video]];
+  const groups=(hd?[...rates,...one]:[...one,...rates]).map(secure).filter(g=>g.length).slice(0,6);
+  if(!groups.length)throw fail('ttpage',p.error||p.url);
+  return {id:(it&&it.id)||(url.match(/\d{15,}/)||[''])[0],title:it&&it.desc,author:it&&it.author&&(it.author.uniqueId||it.author)||(url.match(/@([^/]+)/)||[])[1],groups,ref:'https://www.tiktok.com/',cookie:p.cookie||'',ua:p.ua||''};
 }
 
 /* 도우인 */
@@ -146,7 +175,7 @@ async function xhs(url,hd){
 }
 
 /* 진행 */
-const WHY={net:'인터넷 연결이 끊겼거나 서버가 답하지 않아요',limit:'요청이 몰려 잠시 막혔어요. 몇 초 뒤 재시도하세요',gone:'영상을 찾지 못했어요 (삭제, 비공개 또는 잘못된 주소)',photo:'사진 게시물이라 영상이 없어요',dl:'영상 파일을 받지 못했어요. 재시도해 보세요'};
+const WHY={update:'지금 버전으로는 받을 수 없는 영상이에요. 맨 위의 "업데이트 받기"를 눌러 주세요',ttpage:'틱톡에서 영상을 읽지 못했어요 (로그인 필요, 연령 제한, 비공개일 수 있어요)',net:'인터넷 연결이 끊겼거나 서버가 답하지 않아요',limit:'요청이 몰려 잠시 막혔어요. 몇 초 뒤 재시도하세요',gone:'영상을 찾지 못했어요 (삭제, 비공개 또는 잘못된 주소)',photo:'사진 게시물이라 영상이 없어요',dl:'영상 파일을 받지 못했어요. 재시도해 보세요'};
 let urls=[],done=[],busy=false;
 const row=i=>{const li=$('#list').children[i],f=c=>li.querySelector(c);return {t:f('.t'),why:f('.why'),bar:f('.bar i'),st:f('.st')}};
 function fname(d,i,s){
@@ -157,10 +186,10 @@ async function one(i){
   const x=row(i),s=site(urls[i]),hd=$('#q').value==='hd';
   x.st.textContent='확인 중…';x.why.textContent='';x.bar.style.width='0';
   try{
-    const d=await {tt:tikwm,dy:douyin,xhs}[s[1]](urls[i],hd);
+    const d=await {tt:tiktok,dy:douyin,xhs}[s[1]](urls[i],hd);
     x.t.textContent=(d.author?'@'+d.author+' · ':'')+(d.title||'(제목 없음)');
     x.st.textContent='받는 중…';
-    const r=await call(id=>N.download(id,JSON.stringify(d.groups),fname(d,i,s),d.ref),v=>{x.bar.style.width=v.got/v.total*100+'%';x.st.textContent=Math.floor(v.got/v.total*100)+'%'});
+    const r=await call(id=>V>1?N.download2(id,JSON.stringify(d.groups),fname(d,i,s),d.ref,d.cookie||'',d.ua||''):N.download(id,JSON.stringify(d.groups),fname(d,i,s),d.ref),v=>{x.bar.style.width=v.got/v.total*100+'%';x.st.textContent=Math.floor(v.got/v.total*100)+'%'});
     if(!r.done)throw fail('dl',r.error);
     done[i]=true;x.bar.style.width='100%';
     x.st.innerHTML=`<button class="play" data-u="${esc(r.uri)}">저장됨 ✓</button>`;
@@ -183,11 +212,19 @@ async function run(idx){
 $('#start').onclick=()=>{
   ta.blur();urls=parse();done=[];
   if(!urls.length){$('#msg').textContent='틱톡, 도우인, 샤오홍슈 주소를 찾지 못했어요';return}
-  $('#list').innerHTML=urls.map((u,i)=>`<li class="item"><span class="num">${i+1}</span><div><div class="t">대기 중</div><div class="u"><b class="tag ${site(u)[1]}">${site(u)[0]}</b>${esc(u)}</div><div class="why"></div><div class="bar"><i></i></div></div><span class="st"></span></li>`).join('');
+  $('#list').innerHTML=urls.map((u,i)=>`<li class="item"><span class="num">${i+1}</span><div><div class="t">대기 중</div><div class="u" role="button" tabindex="0" title="눌러서 주소 복사" data-c="${i}"><b class="tag ${site(u)[1]}">${site(u)[0]}</b>${esc(u)}</div><div class="why"></div><div class="bar"><i></i></div></div><span class="st"></span></li>`).join('');
   run(urls.map((u,i)=>i));
 };
 $('#again').onclick=()=>run(urls.map((u,i)=>i).filter(i=>!done[i]));
-$('#list').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.u)N.play(b.dataset.u);else if(!busy)run([+b.dataset.i])};
+$('#list').onclick=e=>{const c=e.target.closest('.u');if(c)return copy(urls[+c.dataset.c]);const b=e.target.closest('button');if(!b)return;if(b.dataset.u)N.play(b.dataset.u);else if(!busy)run([+b.dataset.i])};
+let tt;
+function toast(t){let d=$('.toast');if(!d){d=document.createElement('div');d.className='toast';d.setAttribute('role','status');document.body.append(d)}d.textContent=t;d.hidden=false;clearTimeout(tt);tt=setTimeout(()=>d.hidden=true,1800)}
+function copy(u){
+  if(V>1){N.copy(u);return toast('주소를 복사했어요')}
+  const x=document.createElement('textarea');x.value=u;x.style.cssText='position:fixed;top:0;opacity:0';document.body.append(x);x.select();
+  let ok=false;try{ok=document.execCommand('copy')}catch(e){}x.remove();
+  if(ok)toast('주소를 복사했어요');else navigator.clipboard.writeText(u).then(()=>toast('주소를 복사했어요'),()=>toast('복사하지 못했어요'));
+}
 const add=t=>{if(t.trim()){ta.value=(ta.value.trim()?ta.value.trim()+'\n':'')+t.trim();count()}};
 $('#paste').onclick=()=>add(N.clip());
 $('#clear').onclick=()=>{if(busy)return;ta.value='';$('#list').innerHTML='';$('#msg').textContent='';$('#again').hidden=true;count()};

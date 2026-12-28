@@ -1,6 +1,7 @@
 package io.github.tiktokdown7.app;
 
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ContentValues;
 import android.content.Intent;
@@ -23,7 +24,7 @@ import org.json.*;
 public class MainActivity extends Activity {
   static final String HOME = "https://tiktokdown7.github.io/app/", LOCAL = "file:///android_asset/index.html";
   static final String UA = "Mozilla/5.0 (Linux; Android 14; SM-S918N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
-  static final String[] SITES = {"tikwm.com", "douyin.com", "iesdouyin.com", "amemv.com", "snssdk.com", "xhslink.com", "xhslink.cn", "xiaohongshu.com", "rednote.com", "douyin-down7.vanillas2ky7.workers.dev"};
+  static final String[] SITES = {"tikwm.com", "tiktok.com", "douyin.com", "iesdouyin.com", "amemv.com", "snssdk.com", "xhslink.com", "xhslink.cn", "xiaohongshu.com", "rednote.com", "douyin-down7.vanillas2ky7.workers.dev"};
   static final int PART = 4 << 20;
   final ExecutorService pool = Executors.newCachedThreadPool();
   WebView web;
@@ -74,7 +75,8 @@ public class MainActivity extends Activity {
   }
 
   public class Bridge {
-    @JavascriptInterface public int version() { return 1; }
+    @JavascriptInterface public int version() { return 2; }
+    @JavascriptInterface public void copy(String t) { runOnUiThread(() -> ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("link", t))); }
     @JavascriptInterface public String shared() { synchronized (MainActivity.this) { String t = shared; shared = ""; return t; } }
     @JavascriptInterface public String clip() {
       try { ClipboardManager m = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE); return m.hasPrimaryClip() ? String.valueOf(m.getPrimaryClip().getItemAt(0).coerceToText(MainActivity.this)) : ""; } catch (Exception e) { return ""; }
@@ -86,8 +88,9 @@ public class MainActivity extends Activity {
       pool.execute(() -> { try { emit(id, request(url, body, referer, stop)); } catch (Throwable e) { emit(id, obj("error", msg(e))); } });
     }
     @JavascriptInterface public void page(String id, String url) { runOnUiThread(() -> readPage(id, url)); }
-    @JavascriptInterface public void download(String id, String groups, String name, String referer) {
-      pool.execute(() -> { try { emit(id, save(id, new JSONArray(groups), name, referer)); } catch (Throwable e) { emit(id, obj("error", msg(e))); } });
+    @JavascriptInterface public void download(String id, String groups, String name, String referer) { download2(id, groups, name, referer, "", ""); }
+    @JavascriptInterface public void download2(String id, String groups, String name, String referer, String cookie, String ua) {
+      pool.execute(() -> { try { emit(id, save(id, new JSONArray(groups), name, referer, cookie, ua)); } catch (Throwable e) { emit(id, obj("error", msg(e))); } });
     }
   }
 
@@ -127,18 +130,21 @@ public class MainActivity extends Activity {
     w.setWebViewClient(new WebViewClient() { @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !"https".equals(r.getUrl().getScheme()) || !site(String.valueOf(r.getUrl().getHost())); } });
     w.loadUrl(url.replaceFirst("^http:", "https:"));
     final long end = System.currentTimeMillis() + 15000;
-    final String js = "(()=>{const s=[...document.scripts].find(x=>x.textContent.includes('__INITIAL_STATE__'));return {url:location.href,body:s?'<script>'+s.textContent+'</script>':''}})()";
+    final String js = "(()=>{const s=[...document.scripts].find(x=>x.id==='__UNIVERSAL_DATA_FOR_REHYDRATION__'||x.textContent.includes('window.__INITIAL_STATE__')),v=document.querySelector('video'),m=v&&(v.currentSrc||v.src)||'';return {url:location.href,ua:navigator.userAgent,video:m.startsWith('https')?m:'',body:s?(s.id?s.textContent:'<script>'+s.textContent+'</script>'):''}})()";
     web.postDelayed(new Runnable() { public void run() {
       if (isDestroyed()) return;
       w.evaluateJavascript(js, v -> {
-        boolean ok = v != null && v.contains("__INITIAL_STATE__"), bad = v != null && v.contains("website-login");
-        if (ok || bad || System.currentTimeMillis() > end) { w.destroy(); emit(id, ok || bad ? v : "{\"error\":\"timeout\"}"); }
+        boolean ok = v != null && (v.contains("__INITIAL_STATE__") || v.contains("itemStruct") || v.contains("\"video\":\"https")), bad = v != null && v.contains("website-login");
+        if (ok || bad || System.currentTimeMillis() > end) {
+          String k = CookieManager.getInstance().getCookie(String.valueOf(w.getUrl())); w.destroy();
+          emit(id, v == null || v.equals("null") ? "{\"error\":\"timeout\"}" : "Object.assign(" + v + ",{cookie:" + JSONObject.quote(k == null ? "" : k) + "})");
+        }
         else web.postDelayed(this, 700);
       });
     } }, 1200);
   }
 
-  JSONObject save(String id, JSONArray groups, String name, String referer) throws Exception {
+  JSONObject save(String id, JSONArray groups, String name, String referer, String cookie, String ua) throws Exception {
     File tmp = File.createTempFile("video", ".mp4", getCacheDir());
     String err = "no url";
     try {
@@ -146,7 +152,7 @@ public class MainActivity extends Activity {
         JSONArray a = groups.getJSONArray(g); String[] urls = new String[a.length()];
         for (int i = 0; i < urls.length; i++) urls[i] = a.getString(i).replaceFirst("^http:", "https:");
         if (urls.length == 0) continue;
-        try { new Fetch(id, urls, referer, tmp).run(); return publish(tmp, name); } catch (Exception e) { err = msg(e); }
+        try { new Fetch(id, urls, referer, tmp, cookie, ua).run(); return publish(tmp, name); } catch (Exception e) { err = msg(e); }
       }
       return obj("error", err);
     } finally { tmp.delete(); }
@@ -168,9 +174,9 @@ public class MainActivity extends Activity {
 
   /** 같은 파일을 가진 주소들에서 조각을 나눠 받는다. 끊기거나 느리면 받은 곳부터 다른 주소로 잇는다. */
   class Fetch {
-    final String id, ref; final String[] urls; final File out;
+    final String id, ref, cookie, ua; final String[] urls; final File out;
     final AtomicLong got = new AtomicLong(); volatile long total = -1; volatile boolean whole; volatile long shown;
-    Fetch(String id, String[] urls, String ref, File out) { this.id = id; this.urls = urls; this.ref = ref; this.out = out; }
+    Fetch(String id, String[] urls, String ref, File out, String cookie, String ua) { this.cookie = cookie; this.ua = ua; this.id = id; this.urls = urls; this.ref = ref; this.out = out; }
     void run() throws Exception {
       try (RandomAccessFile f = new RandomAccessFile(out, "rw")) {
         f.setLength(0); part(f, 0);
@@ -194,7 +200,10 @@ public class MainActivity extends Activity {
         try {
           String u = urls[(k + a) % urls.length];
           for (int hop = 0; ; hop++) {
-            c = open(u, ref); c.setRequestProperty("Accept-Encoding", "identity"); c.setRequestProperty("Range", "bytes=" + (from + have) + "-" + (from + want - 1));
+            c = open(u, ref);
+            // 틱톡 페이지에서 받은 쿠키는 틱톡 주소에만 보낸다
+            if (!cookie.isEmpty() && new URL(u).getHost().endsWith(".tiktok.com")) { c.setRequestProperty("Cookie", cookie); if (!ua.isEmpty()) c.setRequestProperty("User-Agent", ua); }
+            c.setRequestProperty("Accept-Encoding", "identity"); c.setRequestProperty("Range", "bytes=" + (from + have) + "-" + (from + want - 1));
             int st = c.getResponseCode(); String to = c.getHeaderField("Location");
             if (st < 300 || st >= 400 || to == null) break;
             c.disconnect(); if (hop > 5) throw new IOException("redirects");

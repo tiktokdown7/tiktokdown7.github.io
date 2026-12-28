@@ -1,7 +1,7 @@
 name: android
 on:
   push:
-    branches: [main]
+    branches: [main, next]
     paths: ['android/**', '.github/workflows/android.yml']
   workflow_dispatch:
 permissions:
@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      LINKS: "https://v.douyin.com/fJBeM6nhPjQ/ https://v.douyin.com/d-5lRFfzs40/ https://vt.tiktok.com/ZSGYAksPu/ https://vt.tiktok.com/ZSGYAHKLY/ https://xhslink.com/o/3ozzZP4cwAQ"
+      LINKS: "https://v.douyin.com/fJBeM6nhPjQ/ https://v.douyin.com/d-5lRFfzs40/"
     steps:
       - uses: actions/checkout@v4
       - name: build
