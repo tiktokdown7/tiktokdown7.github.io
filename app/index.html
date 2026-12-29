@@ -57,7 +57,7 @@ button:disabled{opacity:.5}.go{background:var(--pink);border-color:var(--pink);c
     <div class="card">
       <textarea id="urls" aria-label="영상 주소" placeholder="여기에 주소나 공유 문구를 붙여 넣으세요"></textarea>
       <div class="row"><button id="paste">붙여넣기</button><button id="clear">비우기</button><span id="count">링크 0개</span></div>
-      <div class="row"><label>화질<select id="q"><option value="hd">고화질</option><option value="max">원본 (느림)</option><option value="sd">일반</option></select></label><label>동시에<select id="par"><option value="1">1개씩</option><option value="3" selected>3개씩</option><option value="5">5개씩</option></select></label></div>
+      <div class="row"><label>화질<select id="q"><option value="hd">고화질</option><option value="sd">일반</option></select></label><label>동시에<select id="par"><option value="1">1개씩</option><option value="3" selected>3개씩</option><option value="5">5개씩</option></select></label></div>
       <button class="go" id="start">일괄 다운</button>
     </div>
     <div class="top" id="top" hidden><p id="msg" role="status"></p><button id="pause">전체 일시정지</button></div>
@@ -221,14 +221,26 @@ async function xhs(url,hd){
   let r=await http(url),n=xhsNote(r.body);
   if(!n){const p=await openPage(url);n=xhsNote(p.body);if(n||p.url)r=p}
   if(!n)throw fail(r.error&&!r.url?'net':/404/.test(r.url||'')?'gone':'block',r.url||r.error);
-  const st=(n.video&&n.video.media&&n.video.media.stream)||{},key=n.video&&n.video.consumer&&n.video.consumer.originVideoKey;
-  const sort=l=>[...(l||[])].sort((a,b)=>(b.avgBitrate||b.size||0)-(a.avgBitrate||a.size||0)).map(x=>[x.masterUrl,...(x.backupUrls||[])]);
-  const ori=key?[['bd','hw','qc'].map(h=>`https://sns-video-${h}.xhscdn.com/${key}`)]:[],rest=[...sort(st.h265),...sort(st.h264)];
-  const low=[...sort(st.h265).reverse(),...sort(st.h264).reverse()];
-  // 원본은 용량이 커서 '원본'을 고를 때만 먼저 받는다
-  const groups=(hd==='max'?[...ori,...rest]:hd?[...rest,...ori]:[...low,...ori]).map(secure).filter(g=>g.length).slice(0,6);
-  if(!groups.length)throw fail('photo');
-  return {id:n.noteId||((r.url||'').match(/[0-9a-f]{24}/)||[''])[0],title:n.title||n.desc,author:n.user&&(n.user.nickName||n.user.nickname),groups,ref:'https://www.xiaohongshu.com/'};
+  const keyOf=n=>{
+    const v=n&&n.video||{};let k=v.consumer&&v.consumer.originVideoKey;
+    if(!k&&v.mediaV2)try{const m=typeof v.mediaV2==='string'?JSON.parse(v.mediaV2):v.mediaV2;k=deep(m,'originVideoKey')||deep(m,'origin_video_key')}catch(e){}
+    return k;
+  };
+  const isPhoto=n.type==='normal'&&!n.video;
+  let key=keyOf(n);
+  // 휴대폰용 페이지에 원본 정보가 없으면 PC용 페이지에서 한 번 더 찾는다
+  if(!key&&!isPhoto&&V>2)try{const p=await openPage(r.url||url,true);key=keyOf(xhsNote(p.body))}catch(e){}
+  /* 샤오홍슈는 같은 영상을 로고와 작성자 이름이 찍힌 공유용 파일로도 준다. 형식 번호 259, 309 가 공유용이다.
+     원본 -> 로고 없는 변환본 -> 확실하지 않은 h265 순으로 받고, 로고가 찍힌 것은 다른 게 전혀 없을 때만 받는다 */
+  const st=(n.video&&n.video.media&&n.video.media.stream)||{};
+  const all=[...(st.h265||[]).map(x=>({...x,v5:1})),...(st.h264||[])].map(x=>{
+    const t=+x.streamType||+((/[_/](\d{2,3})(?:\.mp4|\/)/.exec(x.masterUrl||'')||[])[1]||0),w=[259,309].includes(t)||/[_/](259|309)(\.mp4|\/)/.test(x.masterUrl||'')||/(^|_)WM(_|$)/i.test(x.streamDesc||'');
+    return {rate:x.avgBitrate||x.size||0,urls:secure([x.masterUrl,...(x.backupUrls||[])]),rank:w?3:[258,301].includes(t)?0:x.v5?1:3};
+  }).filter(x=>x.urls.length).sort((a,b)=>a.rank-b.rank||(hd?b.rate-a.rate:a.rate-b.rate));
+  const ori=key?[['bd','hw','qc'].map(h=>`https://sns-video-${h}.xhscdn.com/${key.replace(/^\//,'')}`)]:[],pickRank=k=>all.filter(x=>x.rank===k).map(x=>x.urls);
+  const groups=[...(hd?[...ori,...pickRank(0)]:[...pickRank(0),...ori]),...pickRank(1)].slice(0,6),marked=pickRank(3).slice(0,3);
+  if(!groups.length&&!marked.length)throw fail('photo');
+  return {id:n.noteId||((r.url||'').match(/[0-9a-f]{24}/)||[''])[0],title:n.title||n.desc,author:n.user&&(n.user.nickName||n.user.nickname),groups,marked,noOri:hd&&!key,ref:'https://www.xiaohongshu.com/'};
 }
 
 /* 진행 */
@@ -266,7 +278,7 @@ function sum(){
 }
 const set=(x,o)=>{Object.assign(x,o);draw(x);sum()};
 async function one(x){
-  const mine=batch,s=site(x.url),q=$('#q').value,hd=q==='sd'?false:q==='max'?'max':true;
+  const mine=batch,s=site(x.url),q=$('#q').value,hd=q!=='sd';
   x.force=false;set(x,{s:'run',halt:'',why:''});
   try{
     // 주소는 시간이 지나면 만료되므로 오래 멈췄다면 새로 찾는다
@@ -277,10 +289,15 @@ async function one(x){
     x.vid=s[1]+d.id;
     if(!x.halt){
       draw(x);
-      const step=v=>{x.pct=v.got/v.total*100;x.why=`${mb(v.got)} / ${mb(v.total)}`;draw(x)},g=JSON.stringify(d.groups),n=fname(d,x.i,s);
-      const r=await call(id=>V>2?N.download3(id,x.key,g,n,d.ref,d.cookie||'',d.ua||'',s[1]==='xhs'?6:4):V>1?N.download2(id,g,n,d.ref,d.cookie||'',d.ua||''):N.download(id,g,n,d.ref),step);
-      if(r.done)return set(x,{s:'ok',uri:r.uri,why:mb(r.size||0)});
-      if(!r.stopped){x.d=null;x.pct=0;throw fail('dl',r.error)}
+      const step=v=>{x.pct=v.got/v.total*100;x.why=`${mb(v.got)} / ${mb(v.total)}`;draw(x)},n=fname(d,x.i,s);
+      const get=l=>{const g=JSON.stringify(l);return call(id=>V>2?N.download3(id,x.key,g,n,d.ref,d.cookie||'',d.ua||'',s[1]==='xhs'?6:4):V>1?N.download2(id,g,n,d.ref,d.cookie||'',d.ua||''):N.download(id,g,n,d.ref),step)};
+      // 로고 없는 파일을 모두 실패했을 때만 로고가 찍힌 파일을 받고, 그렇다고 알려 준다
+      const spare=d.marked||[];let r=null;
+      if(!x.logo&&d.groups.length)r=await get(d.groups);
+      if((!r||r.error)&&spare.length&&!x.halt){x.logo=true;x.pct=0;r=await get(spare)}
+      r=r||{stopped:true};
+      if(r.done)return set(x,{s:'ok',uri:r.uri,why:mb(r.size||0)+(x.logo?' · 로고 없는 파일이 없어서 로고가 있는 영상으로 받았어요':d.noOri?' · 원본이 없어서 변환본으로 받았어요':'')});
+      if(!r.stopped){x.d=null;x.pct=0;x.logo=false;throw fail('dl',r.error)}
     }
     set(x,{s:x.halt==='all'?'wait':'stop',halt:''});
   }catch(e){
@@ -355,7 +372,7 @@ async function checkFresh(){
 $('#fresh button').onclick=()=>left()?toast('받는 중이에요. 다 받은 뒤에 눌러 주세요'):fresh();
 document.addEventListener('visibilitychange',checkFresh);setInterval(checkFresh,60000);
 window.onShared=()=>add(N.shared());
-ta.value=(V>3?N.saved():null)??store('urls')??'';for(const k of['q','par']){const v=store(k);if(v)$('#'+k).value=v;$('#'+k).onchange=e=>store(k,e.target.value)}
+ta.value=(V>3?N.saved():null)??store('urls')??'';for(const k of['q','par']){const v=store(k);if(v&&v!=='max')$('#'+k).value=v;$('#'+k).onchange=e=>store(k,e.target.value)}
 ta.oninput=count;count();onShared();checkFresh();
 }
 }
