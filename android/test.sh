@@ -1,5 +1,5 @@
 #!/bin/bash
-# 가상 휴대폰에서 설치부터 저장까지 해 본다
+# 가상 휴대폰에서 설치부터 저장, 백그라운드 받기까지 해 본다
 O=out; mkdir -p $O; A=io.github.tiktokdown7.app
 adb install -r -g android/build/app-debug.apk 2>&1 | tee $O/log.txt
 adb logcat -c

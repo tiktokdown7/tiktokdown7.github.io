@@ -313,7 +313,7 @@ function rest(){
 }
 let ran=0,since=0;   // 실제로 받은 시간만 센다. 일시정지한 동안은 빼고
 function show(x){x.drawn=Date.now();x.why=`${mb(x.got)} / ${mb(x.total)}`+((x.log||[]).length>1?' · '+per(pace(x))+eta(x.total-x.got,pace(x)):'');draw(x)}
-const took=(x,r)=>{const f=x.from,t=f&&Date.now()-f[0],n=f&&(r.size||0)-f[1];return t>300&&n>3e5?` · 평균 ${per(n/t*1000)}`+(r.via?` (${r.via.replace(/^sns-(video-)?|\..*$/g,'')})`:''):''};
+const took=(x,r)=>{const f=x.from,t=f&&Date.now()-f[0],n=f&&(r.size||0)-f[1];return t>300&&n>3e5?` · 평균 ${per(n/t*1000)}`+(/^sns-/.test(r.via||'')?` (${r.via.replace(/^sns-(video-)?|\..*$/g,'')})`:''):''};
 setInterval(()=>{const l=live().filter(x=>x.log&&x.log.length&&!x.halt);if(l.length){l.forEach(x=>{if(Date.now()-(x.drawn||0)>900)show(x)});sum()}},1000);
 const set=(x,o)=>{Object.assign(x,o);draw(x);sum()};
 async function one(x){
