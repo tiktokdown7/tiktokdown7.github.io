@@ -12,3 +12,11 @@ edit('app/index.html', '/* 주소 찾기 */', '''setTimeout(async()=>{const P='f
 let r=await call(id=>N.page3(id,P,false,9000,'playAddr',false));console.log('SELFTEST page '+JSON.stringify([r.title,(r.body||'').length,r.media]));
 r=await call(id=>N.page3(id,P,true,9000,'x',true));console.log('SELFTEST play '+JSON.stringify([(r.ua||'').slice(0,40),r.media]))},1500);
 /* 주소 찾기 */''')
+# 화면이 꺼진 채 오래 있어도 멈추지 않는지 본다: 하나씩 받고, 5분 동안 켜 둔 채 5초마다 시계와 접속, 페이지 읽기를 적는다
+edit('app/index.html', '<option value="1">1개씩</option><option value="3" selected>', '<option value="1" selected>1개씩</option><option value="3">')
+edit('app/index.html', 'N.work(!!live().length', 'N.work(HOLD||!!live().length')
+edit('app/index.html', '/* 진행 */', """let HOLD=true,tick=0;const tk=setInterval(async()=>{const i=++tick;
+if(i>60){clearInterval(tk);HOLD=false;sum();return console.log('SELFTEST tick end')}
+const h=await http(RELAY+'/'),p=i%4?'':(await call(id=>N.page3(id,'file:///android_asset/page.html',false,9000,'playAddr',false))).title;
+console.log('SELFTEST tick '+i+' '+document.visibilityState+' http='+(h.status||h.error)+' page='+p)},5000);
+/* 진행 */""")

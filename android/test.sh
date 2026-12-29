@@ -1,7 +1,7 @@
 #!/bin/bash
 # 가상 휴대폰에서 설치부터 저장까지 해 본다
 O=out; mkdir -p $O; A=io.github.tiktokdown7.app
-adb install -r android/build/app-debug.apk 2>&1 | tee $O/log.txt
+adb install -r -g android/build/app-debug.apk 2>&1 | tee $O/log.txt
 adb logcat -c
 adb shell "am start -W -a android.intent.action.SEND -t text/plain -n $A/.MainActivity --es android.intent.extra.TEXT '$LINKS'" >> $O/log.txt 2>&1
 sleep 25; adb exec-out screencap -p > $O/1.png
@@ -24,7 +24,10 @@ print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else print('')"; }
 P=$(tapon "전체 일시정지"); echo "pause: $P" >> $O/log.txt; [ -n "$P" ] && adb shell input tap $P; sleep 4; adb exec-out screencap -p > $O/p.png
 adb shell "run-as $A ls -la cache" >> $O/log.txt 2>&1
 R=$(tapon "다시 시작"); echo "resume: $R" >> $O/log.txt; [ -n "$R" ] && adb shell input tap $R
-for i in 1 2 3 4; do sleep 20; adb exec-out screencap -p > $O/2.png; done
+sleep 1; adb shell input keyevent HOME; sleep 5; adb shell cmd statusbar expand-notifications; sleep 3; adb exec-out screencap -p > $O/n.png
+adb shell cmd statusbar collapse; adb shell input keyevent SLEEP; echo "screen off $(adb shell date +%T)" >> $O/log.txt; sleep 170
+{ echo "still off $(adb shell date +%T) $(adb shell dumpsys power | grep -m1 mWakefulness=)"; adb shell dumpsys activity services $A | grep -E "ServiceRecord|isForeground" ; adb shell dumpsys activity processes | grep -A40 "ProcessRecord.*$A" | grep -iE "frozen|curProcState|setAdj" | head -6; echo "== saved while off"; adb shell content query --uri content://media/external/video/media --projection _display_name:_size:is_pending; } >> $O/log.txt 2>&1
+adb shell input keyevent WAKEUP; adb shell wm dismiss-keyguard; sleep 1; adb shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $A/.MainActivity >/dev/null 2>&1; sleep 4; adb exec-out screencap -p > $O/2.png
 adb shell input swipe 500 1500 500 500; sleep 2; adb exec-out screencap -p > $O/3.png
 adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml $O/u.xml >/dev/null 2>&1
 adb pull /sdcard/Movies $O/movies >/dev/null 2>&1; (command -v ffprobe || sudo apt-get install -y -qq ffmpeg) >/dev/null 2>&1
@@ -32,5 +35,8 @@ while read -r f <&3; do echo "$(basename "$f") $(stat -c %s "$f") $(ffprobe -v e
 adb shell input swipe 500 500 500 1900; sleep 2; X=$(tapon "종료"); echo "exit: $X" >> $O/log.txt; [ -n "$X" ] && adb shell input tap $X; sleep 3
 echo "running after exit: [$(adb shell pidof $A)]" >> $O/log.txt; adb exec-out screencap -p > $O/4.png
 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $A/.MainActivity >/dev/null 2>&1; sleep 8; adb exec-out screencap -p > $O/5.png
-{ echo "== files"; adb shell "ls -la /sdcard/Movies/*/"; echo "== mediastore"; adb shell content query --uri content://media/external/video/media --projection _display_name:_size:duration:width:height:is_pending; echo "== crashes"; adb logcat -d | grep -E "AndroidRuntime|SELFTEST|chromium.*(Error|error)|$A" | tail -40; } >> $O/log.txt 2>&1
+adb shell pm revoke $A android.permission.POST_NOTIFICATIONS; sleep 1; adb shell "am start -W -a android.intent.action.SEND -t text/plain -n $A/.MainActivity --es android.intent.extra.TEXT '$LINKS'" >/dev/null 2>&1; sleep 8
+G=$(tapon "일괄 다운"); [ -n "$G" ] && adb shell input tap $G; sleep 3; adb exec-out screencap -p > $O/6.png; D=$(tapon "Don’t allow"); echo "deny: $D" >> $O/log.txt; [ -n "$D" ] && adb shell input tap $D; sleep 15; adb exec-out screencap -p > $O/7.png
+adb shell dumpsys activity services $A | grep -E "isForeground" >> $O/log.txt
+{ echo "== files"; adb shell "ls -la /sdcard/Movies/*/"; echo "== mediastore"; adb shell content query --uri content://media/external/video/media --projection _display_name:_size:duration:width:height:is_pending; echo "== crashes"; adb logcat -d | grep -E "AndroidRuntime|SELFTEST|chromium.*(Error|error)|$A" | tail -120; } >> $O/log.txt 2>&1
 exit 0

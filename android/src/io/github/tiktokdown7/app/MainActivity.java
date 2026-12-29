@@ -5,7 +5,9 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
 import android.view.ViewGroup;
@@ -28,15 +30,32 @@ public class MainActivity extends Activity {
   static final String[] SITES = {"tikwm.com", "tiktok.com", "douyin.com", "iesdouyin.com", "amemv.com", "snssdk.com", "xhslink.com", "xhslink.cn", "xiaohongshu.com", "rednote.com", "douyin-down7.vanillas2ky7.workers.dev"};
   static final Pattern MEDIA = Pattern.compile("^https://[\\w.-]*(?:tiktok|tiktokcdn|tiktokcdn-us|tiktokcdn-eu|tiktokv)\\.com/[^?]*(?:video/tos/|aweme/v1/play)");
   final ExecutorService pool = Executors.newCachedThreadPool();
-  WebView web;
-  boolean exiting;
+  Page web;
+  boolean exiting, working;
+  /** 받는 동안에는 화면 밖에서도 보이는 것으로 해 둔다. 안 그러면 웹뷰가 타이머를 1분에 한 번꼴로 늦춘다. */
+  class Page extends WebView {
+    int real = VISIBLE;
+    Page() { super(MainActivity.this); }
+    @Override protected void onWindowVisibilityChanged(int v) { real = v; super.onWindowVisibilityChanged(working ? VISIBLE : v); }
+    void sync() { super.onWindowVisibilityChanged(working ? VISIBLE : real); }
+  }
+  void work(boolean on, int done, int total) {
+    if (isDestroyed()) return;
+    boolean moved = Work.done != done || Work.total != total; Work.done = done; Work.total = total;
+    if (on == working) { if (on && moved) Work.show(this); return; }
+    Intent i = new Intent(this, Work.class); working = on; web.sync();
+    if (!on) { stopService(i); return; }
+    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
+    try { startService(i); } catch (IllegalStateException e) { }   // 알림을 못 띄워도 받는 것은 그대로 한다
+  }
+  @Override public void onRequestPermissionsResult(int c, String[] p, int[] r) { if (working && r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) Work.show(this); }
   String shared = "";
   final Map<String, Getter> tasks = new ConcurrentHashMap<>();   // 멈춘 것까지 포함해 받는 중인 영상
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
     File[] old = getCacheDir().listFiles((d, n) -> n.startsWith("video")); if (old != null) for (File f : old) f.delete();
-    web = new WebView(this);
+    web = new Page();
     web.setBackgroundColor(0xff0d0d10);
     WebSettings s = web.getSettings();
     s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setTextZoom(100);
@@ -54,7 +73,7 @@ public class MainActivity extends Activity {
     web.loadUrl(HOME);
   }
   @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); take(i); web.evaluateJavascript("window.onShared&&onShared()", null); }
-  @Override protected void onDestroy() { pool.shutdownNow(); web.destroy(); super.onDestroy(); if (exiting) System.exit(0); }
+  @Override protected void onDestroy() { stopService(new Intent(this, Work.class)); pool.shutdownNow(); web.destroy(); super.onDestroy(); if (exiting) System.exit(0); }
   @Override public void onBackPressed() { moveTaskToBack(true); }
 
   void take(Intent i) {
@@ -79,7 +98,9 @@ public class MainActivity extends Activity {
   }
 
   public class Bridge {
-    @JavascriptInterface public int version() { return 5; }
+    @JavascriptInterface public int version() { return 6; }
+    /** 받는 동안 true. 다른 앱을 쓰거나 화면을 꺼도 계속 받게 한다. */
+    @JavascriptInterface public void work(boolean on, int done, int total) { runOnUiThread(() -> MainActivity.this.work(on, done, total)); }
     /** 입력칸 내용. 웹 저장소는 앱이 갑자기 꺼지면 늦게 적힐 수 있어 따로 둔다. 저장한 적이 없으면 null. */
     @JavascriptInterface public String saved() { return getSharedPreferences("app", 0).getString("text", null); }
     @JavascriptInterface public void keep(String t) { getSharedPreferences("app", 0).edit().putString("text", t).apply(); }
@@ -149,7 +170,7 @@ public class MainActivity extends Activity {
   /** 일반 브라우저처럼 페이지를 열어 그 안의 정보를 읽는다. 이 창에는 Native 를 연결하지 않는다.
    *  need 정규식에 맞는 내용이 나타날 때까지 기다린다. play 면 재생기가 실제로 부르는 영상 주소를 잡는다. */
   void readPage(String id, String url, boolean desktop, int ms, String need, boolean play) {
-    final WebView w = new WebView(this); final List<String> media = Collections.synchronizedList(new ArrayList<>());
+    final WebView w = new Page(); final List<String> media = Collections.synchronizedList(new ArrayList<>());
     final Pattern want = Pattern.compile(need);
     WebSettings s = w.getSettings();
     s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setBlockNetworkImage(true); s.setMediaPlaybackRequiresUserGesture(!play);

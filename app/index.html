@@ -51,7 +51,7 @@ button:disabled{opacity:.5}.go{background:var(--pink);border-color:var(--pink);c
   <header><h1>일괄 다운로드</h1><button id="exit" hidden>종료</button></header>
   <div id="noapp" hidden><p class="sub">이 화면은 안드로이드 앱에서만 작동해요. 틱톡, 도우인, 샤오홍슈 영상을 한꺼번에 받아 갤러리에 저장하는 앱이에요.</p><a class="get" href="/app.apk" download>안드로이드 앱 내려받기</a><p class="note">안드로이드 10 이상에서 쓸 수 있어요.</p></div>
   <div id="ui" hidden>
-    <div class="upd" id="upd" hidden>새 버전이 나왔어요. 틱톡 영상을 찾는 방법이 하나 더 들어 있어요. <a href="/app.apk">업데이트 받기</a></div>
+    <div class="upd" id="upd" hidden>새 버전이 나왔어요. 다른 앱을 쓰거나 화면을 꺼도 계속 받아요. <a href="/app.apk">업데이트 받기</a></div>
     <div class="upd" id="fresh" hidden>화면이 새로 바뀌었어요. <button>지금 적용</button></div>
     <p class="sub">틱톡, 도우인, 샤오홍슈 주소를 섞어 붙여 넣으세요. 줄을 바꾸지 않아도 돼요.</p>
     <div class="card">
@@ -63,7 +63,7 @@ button:disabled{opacity:.5}.go{background:var(--pink);border-color:var(--pink);c
     <div class="top" id="top" hidden><p id="msg" role="status"></p><button id="pause">전체 일시정지</button></div>
     <button class="go" id="again" hidden>실패한 영상 모두 재시도</button>
     <ul id="list"></ul>
-    <p class="note">받은 영상은 갤러리의 "일괄다운로드" 앨범에 저장돼요. 다 받을 때까지 앱을 켜 두세요. 본인 영상이나 허락받은 영상만 받아 주세요.</p>
+    <p class="note">받은 영상은 갤러리의 "일괄다운로드" 앨범에 저장돼요. <span id="bg">다 받을 때까지 앱을 켜 두세요.</span> 본인 영상이나 허락받은 영상만 받아 주세요.</p>
   </div>
 </div>
 <script>
@@ -74,7 +74,8 @@ const RELAY='https://douyin-down7.vanillas2ky7.workers.dev';
 $(N?'#ui':'#noapp').hidden=false;
 if(N){
 /* 앱과 주고받기 */
-const V=N.version();$('#upd').hidden=V>4;$('#exit').hidden=V<4;
+const V=N.version();$('#upd').hidden=V>5;$('#exit').hidden=V<4;
+if(V>5)$('#bg').textContent='다른 앱을 쓰거나 화면을 꺼도 계속 받아요. 최근 앱 화면에서 앱을 밀어서 닫으면 멈춰요.';
 const wait={};let seq=0;
 window.__n=(id,v)=>{const w=wait[id];if(!w)return;if(w.step&&v.got!==undefined)return w.step(v);delete wait[id];w.ok(v)};
 const call=(run,step)=>new Promise(ok=>{const id='c'+(++seq);wait[id]={ok,step};run(id)});
@@ -275,6 +276,7 @@ function sum(){
   $('#msg').textContent=items.length?`${items.length-d}개 중 ${n('ok')}개 저장됨`+(d?` · 중복 ${d}개`:'')+(n('bad')?` · 실패 ${n('bad')}개`:'')+(n('stop')?` · 중지 ${n('stop')}개`:'')+(paused&&busy?' · 일시정지':busy?' · 받는 중':''):'';
   $('#top').hidden=!items.length;$('#pause').hidden=!busy||V<3;$('#pause').textContent=paused?'다시 시작':'전체 일시정지';$('#pause').className=paused?'rt':'';
   $('#start').disabled=busy;$('#again').hidden=busy||!n('bad');N.keepOn(busy&&!paused);
+  if(V>5)N.work(!!live().length||busy&&!paused,n('ok'),items.length-d);
 }
 const set=(x,o)=>{Object.assign(x,o);draw(x);sum()};
 async function one(x){
