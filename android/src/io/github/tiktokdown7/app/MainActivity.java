@@ -98,7 +98,7 @@ public class MainActivity extends Activity {
   }
 
   public class Bridge {
-    @JavascriptInterface public int version() { return 6; }
+    @JavascriptInterface public int version() { return 7; }
     /** 받는 동안 true. 다른 앱을 쓰거나 화면을 꺼도 계속 받게 한다. */
     @JavascriptInterface public void work(boolean on, int done, int total) { runOnUiThread(() -> MainActivity.this.work(on, done, total)); }
     /** 입력칸 내용. 웹 저장소는 앱이 갑자기 꺼지면 늦게 적힐 수 있어 따로 둔다. 저장한 적이 없으면 null. */
@@ -215,7 +215,7 @@ public class MainActivity extends Activity {
           if (!cookie.isEmpty() && new URL(u).getHost().endsWith(".tiktok.com")) { c.setRequestProperty("Cookie", cookie); if (!ua.isEmpty()) c.setRequestProperty("User-Agent", ua); }
           return c;
         }, (n, total) -> { if (total > 0) emit(id, obj("got", n, "total", total)); });
-        JSONObject r = publish(t.file, name);
+        JSONObject r = publish(t.file, name).put("via", t.via());
         tasks.remove(key, t); t.file.delete(); return r;
       } catch (Exception e) {
         if (t.stop) return obj("stopped", true);

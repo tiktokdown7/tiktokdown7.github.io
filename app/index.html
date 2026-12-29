@@ -55,7 +55,7 @@ dialog.log{width:min(420px,92vw);max-height:82vh;padding:0;overflow:hidden}dialo
   <header><div class="ttl"><h1>일괄 다운로드</h1><button id="ver" aria-haspopup="dialog" hidden></button></div><button id="exit" hidden>종료</button></header>
   <div id="noapp" hidden><p class="sub">이 화면은 안드로이드 앱에서만 작동해요. 틱톡, 도우인, 샤오홍슈 영상을 한꺼번에 받아 갤러리에 저장하는 앱이에요.</p><a class="get" href="/app.apk" download>안드로이드 앱 내려받기</a><p class="note">안드로이드 10 이상에서 쓸 수 있어요.</p></div>
   <div id="ui" hidden>
-    <div class="upd" id="upd" hidden>새 버전이 나왔어요. 다른 앱을 쓰거나 화면을 꺼도 계속 받아요. <a href="/app.apk">업데이트 받기</a></div>
+    <div class="upd" id="upd" hidden>더 빨리 받는 새 설치 파일이 나왔어요. <a href="/app.apk">업데이트 받기</a></div>
     <div class="upd" id="fresh" hidden>화면이 새로 바뀌었어요. <button>지금 적용</button></div>
     <p class="sub">틱톡, 도우인, 샤오홍슈 주소를 섞어 붙여 넣으세요. 줄을 바꾸지 않아도 돼요.</p>
     <div class="card">
@@ -78,11 +78,11 @@ const RELAY='https://douyin-down7.vanillas2ky7.workers.dev';
 $(N?'#ui':'#noapp').hidden=false;
 if(N){
 /* 앱과 주고받기 */
-const V=N.version();$('#upd').hidden=V>5;$('#exit').hidden=V<4;
+const V=N.version();$('#upd').hidden=V>6;$('#exit').hidden=V<4;
 /* 버전과 업데이트 내역. 같은 날 고친 것은 한 버전으로 묶고, 날짜가 바뀌면 번호를 1 올려 LOG 맨 위에 추가한다.
    날짜는 그 버전을 마지막으로 고친 날(한국 시각) 하나만 적는다. VER 는 설치 파일 번호 -> 그 파일이 나온 버전 */
-const VER={1:'1.1',2:'1.2',3:'1.2',4:'1.2',5:'1.2',6:'1.3'},LOG=[
-  ['1.3','12월 30일',['다른 앱을 쓰거나 화면을 꺼도 계속 받기','받는 동안 알림창에 진행 상황 표시','버전과 업데이트 내역 보기']],
+const VER={1:'1.1',2:'1.2',3:'1.2',4:'1.2',5:'1.2',6:'1.3',7:'1.3'},LOG=[
+  ['1.3','12월 30일',['다른 앱을 쓰거나 화면을 꺼도 계속 받기','받는 동안 알림창에 진행 상황 표시','받는 속도 표시','느린 서버에 걸리면 빠른 서버로 옮겨 받기','버전과 업데이트 내역 보기']],
   ['1.2','12월 29일',['샤오홍슈는 로고 없는 원본부터 받기','틱톡 영상 대신 로고 화면이 저장되던 문제 수정','주소 뒤에 다른 글자가 붙어도 인식','주소 전체 표시, 복사 버튼 추가','앱 화면이 자동으로 최신으로 바뀜','종료 버튼 추가, 마지막에 입력한 주소 기억','일시정지, 이어받기, 영상별 중지','실패하면 자동으로 다시 시도','중복된 주소를 "몇 번과 중복됨"으로 표시']],
   ['1.1','12월 27일',['첫 버전: 틱톡, 도우인, 샤오홍슈 영상을 한 번에 받아 갤러리에 저장']]
 ];
@@ -257,7 +257,9 @@ async function xhs(url,hd){
     const t=+x.streamType||+((/[_/](\d{2,3})(?:\.mp4|\/)/.exec(x.masterUrl||'')||[])[1]||0),w=[259,309].includes(t)||/[_/](259|309)(\.mp4|\/)/.test(x.masterUrl||'')||/(^|_)WM(_|$)/i.test(x.streamDesc||'');
     return {rate:x.avgBitrate||x.size||0,urls:secure([x.masterUrl,...(x.backupUrls||[])]),rank:w?3:[258,301].includes(t)?0:x.v5?1:3};
   }).filter(x=>x.urls.length).sort((a,b)=>a.rank-b.rank||(hd?b.rate-a.rate:a.rate-b.rate));
-  const ori=key?[['bd','hw','qc'].map(h=>`https://sns-video-${h}.xhscdn.com/${key.replace(/^\//,'')}`)]:[],pickRank=k=>all.filter(x=>x.rank===k).map(x=>x.urls);
+  // 원본은 어느 서버에나 같은 이름으로 있다. 이 휴대폰에 알려 준 서버도 후보에 넣고, 앱이 재 보고 빠른 곳을 고른다
+  const hosts=[...new Set(['bd','hw','qc','al'].map(h=>`sns-video-${h}.xhscdn.com`).concat(all.flatMap(x=>x.urls).map(u=>u.split('/')[2]).filter(h=>/^sns-[\w-]+\.(xhscdn|rednotecdn)\.com$/.test(h))))].slice(0,7);
+  const ori=key?[hosts.map(h=>`https://${h}/${key.replace(/^\//,'')}`)]:[],pickRank=k=>all.filter(x=>x.rank===k).map(x=>x.urls);
   const groups=[...(hd?[...ori,...pickRank(0)]:[...pickRank(0),...ori]),...pickRank(1)].slice(0,6),marked=pickRank(3).slice(0,3);
   if(!groups.length&&!marked.length)throw fail('photo');
   return {id:n.noteId||((r.url||'').match(/[0-9a-f]{24}/)||[''])[0],title:n.title||n.desc,author:n.user&&(n.user.nickName||n.user.nickname),groups,marked,noOri:hd&&!key,ref:'https://www.xiaohongshu.com/'};
@@ -290,13 +292,20 @@ function draw(x){
     again:'<span>곧 재시도</span>'
   }[x.s];
 }
+const speed=()=>live().reduce((a,x)=>a+pace(x),0);
 function sum(){
   const n=s=>items.filter(x=>x.s===s).length,d=n('dup'),busy=left();
-  $('#msg').textContent=items.length?`${items.length-d}개 중 ${n('ok')}개 저장됨`+(d?` · 중복 ${d}개`:'')+(n('bad')?` · 실패 ${n('bad')}개`:'')+(n('stop')?` · 중지 ${n('stop')}개`:'')+(paused&&busy?' · 일시정지':busy?' · 받는 중':''):'';
+  $('#msg').textContent=items.length?`${items.length-d}개 중 ${n('ok')}개 저장됨`+(d?` · 중복 ${d}개`:'')+(n('bad')?` · 실패 ${n('bad')}개`:'')+(n('stop')?` · 중지 ${n('stop')}개`:'')+(paused&&busy?' · 일시정지':busy?' · '+(speed()?per(speed()):'받는 중'):''):'';
   $('#top').hidden=!items.length;$('#pause').hidden=!busy||V<3;$('#pause').textContent=paused?'다시 시작':'전체 일시정지';$('#pause').className=paused?'rt':'';
   $('#start').disabled=busy;$('#again').hidden=busy||!n('bad');N.keepOn(busy&&!paused);
   if(V>5)N.work(!!live().length||busy&&!paused,n('ok'),items.length-d);
 }
+// 최근 3초 동안 받은 양으로 속도를 낸다. 새로 받은 것이 없으면 0 으로 내려간다
+const pace=x=>{const l=x.log||[],t=Date.now();while(l.length>2&&t-l[1][0]>3000)l.shift();return l.length>1?Math.max(0,(l[l.length-1][1]-l[0][1])/Math.max(600,t-l[0][0])*1000):0};
+const per=v=>v<1048576?`초당 ${Math.round(v/1024)}KB`:`초당 ${(v/1048576).toFixed(1)}MB`;
+function show(x){x.drawn=Date.now();x.why=`${mb(x.got)} / ${mb(x.total)} · ${per(pace(x))}`;draw(x)}
+const took=(x,r)=>{const f=x.from,t=f&&Date.now()-f[0],n=f&&(r.size||0)-f[1];return t>300&&n>3e5?` · 평균 ${per(n/t*1000)}`+(r.via?` (${r.via.replace(/^sns-(video-)?|\..*$/g,'')})`:''):''};
+setInterval(()=>{const l=live().filter(x=>x.log&&x.log.length&&!x.halt);if(l.length){l.forEach(x=>{if(Date.now()-(x.drawn||0)>900)show(x)});sum()}},1000);
 const set=(x,o)=>{Object.assign(x,o);draw(x);sum()};
 async function one(x){
   const mine=batch,s=site(x.url),q=$('#q').value,hd=q!=='sd';
@@ -310,14 +319,14 @@ async function one(x){
     x.vid=s[1]+d.id;
     if(!x.halt){
       draw(x);
-      const step=v=>{x.pct=v.got/v.total*100;x.why=`${mb(v.got)} / ${mb(v.total)}`;draw(x)},n=fname(d,x.i,s);
-      const get=l=>{const g=JSON.stringify(l);return call(id=>V>2?N.download3(id,x.key,g,n,d.ref,d.cookie||'',d.ua||'',s[1]==='xhs'?6:4):V>1?N.download2(id,g,n,d.ref,d.cookie||'',d.ua||''):N.download(id,g,n,d.ref),step)};
+      const step=v=>{x.pct=v.got/v.total*100;x.got=v.got;x.total=v.total;const t=Date.now();if(!x.log.length)x.from=[t,v.got];x.log.push([t,v.got]);if(t-(x.drawn||0)>450)show(x)},n=fname(d,x.i,s);
+      const get=l=>{x.log=[];x.from=0;const g=JSON.stringify(l);return call(id=>V>2?N.download3(id,x.key,g,n,d.ref,d.cookie||'',d.ua||'',s[1]==='xhs'?6:4):V>1?N.download2(id,g,n,d.ref,d.cookie||'',d.ua||''):N.download(id,g,n,d.ref),step)};
       // 로고 없는 파일을 모두 실패했을 때만 로고가 찍힌 파일을 받고, 그렇다고 알려 준다
       const spare=d.marked||[];let r=null;
       if(!x.logo&&d.groups.length)r=await get(d.groups);
       if((!r||r.error)&&spare.length&&!x.halt){x.logo=true;x.pct=0;r=await get(spare)}
       r=r||{stopped:true};
-      if(r.done)return set(x,{s:'ok',uri:r.uri,why:mb(r.size||0)+(x.logo?' · 로고 없는 파일이 없어서 로고가 있는 영상으로 받았어요':d.noOri?' · 원본이 없어서 변환본으로 받았어요':'')});
+      if(r.done)return set(x,{s:'ok',uri:r.uri,why:mb(r.size||0)+took(x,r)+(x.logo?' · 로고 없는 파일이 없어서 로고가 있는 영상으로 받았어요':d.noOri?' · 원본이 없어서 변환본으로 받았어요':'')});
       if(!r.stopped){x.d=null;x.pct=0;x.logo=false;throw fail('dl',r.error)}
     }
     set(x,{s:x.halt==='all'?'wait':'stop',halt:''});
