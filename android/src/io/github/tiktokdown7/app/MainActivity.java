@@ -8,8 +8,10 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.MediaStore;
+import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.*;
+import android.widget.FrameLayout;
 import java.io.*;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -24,6 +26,7 @@ public class MainActivity extends Activity {
   static final String HOME = "https://tiktokdown7.github.io/app/", LOCAL = "file:///android_asset/index.html";
   static final String UA = "Mozilla/5.0 (Linux; Android 14; SM-S918N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
   static final String[] SITES = {"tikwm.com", "tiktok.com", "douyin.com", "iesdouyin.com", "amemv.com", "snssdk.com", "xhslink.com", "xhslink.cn", "xiaohongshu.com", "rednote.com", "douyin-down7.vanillas2ky7.workers.dev"};
+  static final Pattern MEDIA = Pattern.compile("^https://[\\w.-]*(?:tiktok|tiktokcdn|tiktokcdn-us|tiktokcdn-eu|tiktokv)\\.com/[^?]*(?:video/tos/|aweme/v1/play)");
   final ExecutorService pool = Executors.newCachedThreadPool();
   WebView web;
   boolean exiting;
@@ -46,7 +49,7 @@ public class MainActivity extends Activity {
       @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) { if (r.isForMainFrame()) v.loadUrl(LOCAL); }
       @Override public void onReceivedHttpError(WebView v, WebResourceRequest r, WebResourceResponse e) { if (r.isForMainFrame()) v.loadUrl(LOCAL); }
     });
-    setContentView(web);
+    FrameLayout box = new FrameLayout(this); box.addView(web); setContentView(box);
     take(getIntent());
     web.loadUrl(HOME);
   }
@@ -76,7 +79,7 @@ public class MainActivity extends Activity {
   }
 
   public class Bridge {
-    @JavascriptInterface public int version() { return 4; }
+    @JavascriptInterface public int version() { return 5; }
     /** 입력칸 내용. 웹 저장소는 앱이 갑자기 꺼지면 늦게 적힐 수 있어 따로 둔다. 저장한 적이 없으면 null. */
     @JavascriptInterface public String saved() { return getSharedPreferences("app", 0).getString("text", null); }
     @JavascriptInterface public void keep(String t) { getSharedPreferences("app", 0).edit().putString("text", t).apply(); }
@@ -97,7 +100,8 @@ public class MainActivity extends Activity {
       pool.execute(() -> { try { emit(id, request(url, body, referer, stop)); } catch (Throwable e) { emit(id, obj("error", msg(e))); } });
     }
     @JavascriptInterface public void page(String id, String url) { page2(id, url, false, 15000); }
-    @JavascriptInterface public void page2(String id, String url, boolean desktop, int ms) { runOnUiThread(() -> readPage(id, url, desktop, ms)); }
+    @JavascriptInterface public void page2(String id, String url, boolean desktop, int ms) { page3(id, url, desktop, ms, "__INITIAL_STATE__|playAddr", false); }
+    @JavascriptInterface public void page3(String id, String url, boolean desktop, int ms, String need, boolean play) { runOnUiThread(() -> readPage(id, url, desktop, ms, need, play)); }
     @JavascriptInterface public void download(String id, String groups, String name, String referer) { download2(id, groups, name, referer, "", ""); }
     @JavascriptInterface public void download2(String id, String groups, String name, String referer, String cookie, String ua) { download3(id, id, groups, name, referer, cookie, ua, 4); }
     /** 같은 key 로 다시 부르면 받던 곳부터 잇는다. */
@@ -142,26 +146,39 @@ public class MainActivity extends Activity {
   }
   static String base(String u) throws IOException { String[] p = new URL(u).getHost().split("\\."); return p.length < 2 ? u : p[p.length - 2] + "." + p[p.length - 1]; }
 
-  /** 일반 브라우저처럼 페이지를 열어 그 안의 정보를 읽는다. 이 창에는 Native 를 연결하지 않는다. */
-  void readPage(String id, String url, boolean desktop, int ms) {
-    WebView w = new WebView(this);
-    w.getSettings().setJavaScriptEnabled(true); w.getSettings().setDomStorageEnabled(true); w.getSettings().setBlockNetworkImage(true); w.getSettings().setMediaPlaybackRequiresUserGesture(true);
-    w.setWebViewClient(new WebViewClient() { @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !"https".equals(r.getUrl().getScheme()) || !site(String.valueOf(r.getUrl().getHost())); } });
-    if (desktop) w.getSettings().setUserAgentString(w.getSettings().getUserAgentString().replaceFirst("\\([^)]*\\)", "(X11; Linux x86_64)").replace("Version/4.0 ", "").replace(" Mobile", ""));   // 브라우저의 'PC 버전으로 보기'와 같다
+  /** 일반 브라우저처럼 페이지를 열어 그 안의 정보를 읽는다. 이 창에는 Native 를 연결하지 않는다.
+   *  need 정규식에 맞는 내용이 나타날 때까지 기다린다. play 면 재생기가 실제로 부르는 영상 주소를 잡는다. */
+  void readPage(String id, String url, boolean desktop, int ms, String need, boolean play) {
+    final WebView w = new WebView(this); final List<String> media = Collections.synchronizedList(new ArrayList<>());
+    final Pattern want = Pattern.compile(need);
+    WebSettings s = w.getSettings();
+    s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setBlockNetworkImage(true); s.setMediaPlaybackRequiresUserGesture(!play);
+    w.setWebViewClient(new WebViewClient() {
+      @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !"https".equals(r.getUrl().getScheme()) || !site(String.valueOf(r.getUrl().getHost())); }
+      @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+        String u = r.getUrl().toString();
+        // 화면 장식용 동영상은 다른 곳(ttwstatic)에서 오므로 걸리지 않는다
+        if (MEDIA.matcher(u).find() && !media.contains(u)) media.add(u);
+        return null;
+      }
+    });
+    if (desktop) s.setUserAgentString(s.getUserAgentString().replaceFirst("\\([^)]*\\)", "(X11; Linux x86_64)").replace("Version/4.0 ", "").replace(" Mobile", ""));   // 브라우저의 'PC 버전으로 보기'와 같다
+    final ViewGroup box = (ViewGroup) web.getParent();
+    box.addView(w, 0, new ViewGroup.LayoutParams(720, 1280));   // 화면 뒤에 둔다
     w.loadUrl(url.replaceFirst("^http:", "https:"));
     final long end = System.currentTimeMillis() + ms;
-    final String js = "(()=>{const s=[...document.scripts].find(x=>x.id==='__UNIVERSAL_DATA_FOR_REHYDRATION__'||x.textContent.includes('window.__INITIAL_STATE__')),v=document.querySelector('video'),m=v&&(v.currentSrc||v.src)||'';return {url:location.href,ua:navigator.userAgent,video:m.startsWith('https')?m:'',body:s?(s.id?s.textContent:'<script>'+s.textContent+'</script>'):''}})()";
+    final String js = "(()=>{const s=[...document.scripts].find(x=>x.id==='__UNIVERSAL_DATA_FOR_REHYDRATION__'||x.id==='__FRONTITY_CONNECT_STATE__'||x.textContent.includes('window.__INITIAL_STATE__'));return {url:location.href,title:document.title,ua:navigator.userAgent,body:s?(s.id?s.textContent:'<script>'+s.textContent+'</script>'):''}})()";
     web.postDelayed(new Runnable() { public void run() {
       if (isDestroyed()) return;
       w.evaluateJavascript(js, v -> {
-        boolean ok = v != null && (v.contains("__INITIAL_STATE__") || v.contains("itemStruct") || v.contains("\"video\":\"https")), bad = v != null && v.contains("website-login");
+        boolean ok = play ? !media.isEmpty() : v != null && want.matcher(v).find(), bad = v != null && v.contains("website-login");
         if (ok || bad || System.currentTimeMillis() > end) {
-          String k = CookieManager.getInstance().getCookie(String.valueOf(w.getUrl())); w.destroy();
-          emit(id, v == null || v.equals("null") ? "{\"error\":\"timeout\"}" : "Object.assign(" + v + ",{cookie:" + JSONObject.quote(k == null ? "" : k) + "})");
+          String k = CookieManager.getInstance().getCookie(String.valueOf(w.getUrl())); box.removeView(w); w.destroy();
+          emit(id, v == null || v.equals("null") ? "{\"error\":\"timeout\"}" : "Object.assign(" + v + ",{cookie:" + JSONObject.quote(k == null ? "" : k) + ",media:" + new JSONArray(new ArrayList<>(media)) + "})");
         }
-        else web.postDelayed(this, 700);
+        else web.postDelayed(this, 500);
       });
-    } }, 1200);
+    } }, 900);
   }
 
   JSONObject save(String id, String key, Getter t, JSONArray groups, String name, String referer, String cookie, String ua, int lines) throws Exception {

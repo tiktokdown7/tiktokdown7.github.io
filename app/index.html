@@ -43,7 +43,7 @@ button:disabled{opacity:.5}.go{background:var(--pink);border-color:var(--pink);c
   <header><h1>일괄 다운로드</h1><button id="exit" hidden>종료</button></header>
   <div id="noapp" hidden><p class="sub">이 화면은 안드로이드 앱에서만 작동해요. 틱톡, 도우인, 샤오홍슈 영상을 한꺼번에 받아 갤러리에 저장하는 앱이에요.</p><a class="get" href="/app.apk" download>안드로이드 앱 내려받기</a><p class="note">안드로이드 10 이상에서 쓸 수 있어요.</p></div>
   <div id="ui" hidden>
-    <div class="upd" id="upd" hidden>새 버전이 나왔어요. 오른쪽 위에 종료 버튼이 생겨요. <a href="/app.apk">업데이트 받기</a></div>
+    <div class="upd" id="upd" hidden>새 버전이 나왔어요. 틱톡 영상을 찾는 방법이 하나 더 들어 있어요. <a href="/app.apk">업데이트 받기</a></div>
     <p class="sub">틱톡, 도우인, 샤오홍슈 주소를 섞어 붙여 넣으세요. 줄을 바꾸지 않아도 돼요.</p>
     <div class="card">
       <textarea id="urls" aria-label="영상 주소" placeholder="여기에 주소나 공유 문구를 붙여 넣으세요"></textarea>
@@ -65,7 +65,7 @@ const RELAY='https://douyin-down7.vanillas2ky7.workers.dev';
 $(N?'#ui':'#noapp').hidden=false;
 if(N){
 /* 앱과 주고받기 */
-const V=N.version();$('#upd').hidden=V>3;$('#exit').hidden=V<4;
+const V=N.version();$('#upd').hidden=V>4;$('#exit').hidden=V<4;
 const wait={};let seq=0;
 window.__n=(id,v)=>{const w=wait[id];if(!w)return;if(w.step&&v.got!==undefined)return w.step(v);delete wait[id];w.ok(v)};
 const call=(run,step)=>new Promise(ok=>{const id='c'+(++seq);wait[id]={ok,step};run(id)});
@@ -75,9 +75,11 @@ const fail=(why,detail)=>Object.assign(new Error(detail||why),{why});
 /* 주소 찾기 */
 const SITES=[['틱톡','tt',/^https?:\/\/([\w-]+\.)*tiktok\.com\//i],['도우인','dy',/^https?:\/\/([\w-]+\.)*(ies)?douyin\.com\//i],['샤오홍슈','xhs',/^https?:\/\/([\w-]+\.)*(xhslink\.(com|cn)|xiaohongshu\.com|rednote\.com)\//i]];
 const site=u=>SITES.find(s=>s[2].test(u)),ta=$('#urls');
+// 주소 뒤에 다른 글자가 붙어 와도(예: .../ZSxxxx/Top) 영상 주소까지만 남긴다
+const trim=u=>{const m=/^https?:\/\/(?:(?:vt|vm)\.tiktok\.com\/[\w-]+|(?:www\.|m\.)?tiktok\.com\/t\/[\w-]+|(?:www\.|m\.)?tiktok\.com\/@[^\/?#]*\/(?:video|photo)\/\d{15,20}|v\.douyin\.com\/[\w-]+|xhslink\.(?:com|cn)\/(?:[a-z]\/)?[\w-]+)/i.exec(u);return m?m[0]+(u[m[0].length]==='/'?'/':''):u};
 function parse(){
   const out=[],re=/https?:\/\/[^\s"'<>\u0080-\uffff]+?(?=https?:\/\/|[\s"'<>\u0080-\uffff]|$)/gi;
-  for(const m of ta.value.matchAll(re)){const u=m[0].replace(/[),.;!]+$/,'');if(site(u))out.push(u)}
+  for(const m of ta.value.matchAll(re)){const u=trim(m[0].replace(/[),.;!]+$/,''));if(site(u))out.push(u)}
   return out;
 }
 const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){}};
@@ -106,38 +108,67 @@ async function tikwm(url,hd){
   throw fail(last);
 }
 
-// tikwm 이 못 찾는 영상은 긴 주소로 다시 묻고, 그래도 안 되면 휴대폰에서 틱톡 페이지를 직접 열어 읽는다
+/* tikwm 이 못 찾는 영상은 이 순서로 찾는다. 어느 길이든 영상 번호가 맞을 때만 받는다
+   1 긴 주소로 tikwm 에 다시  2 공식 공유용(embed) 페이지  3 영상 페이지  4 공식 재생기 */
 async function tiktok(url,hd){
   let first;
   try{return await tikwm(url,hd)}catch(e){if(e.why==='photo')throw e;first=e}
-  let long='';
-  if(V>1)long=(await http(url,{stop:'/(?:video|photo)/\\d+'})).url||'';
-  else try{long=JSON.parse((await http(RELAY+'/resolve?url='+encodeURIComponent(url))).body).url||''}catch(e){}
-  long=(long.match(/^https:\/\/www\.tiktok\.com\/@[^/?]*\/(?:video|photo)\/\d+/)||[''])[0];
-  if(long.includes('/photo/'))throw fail('photo');
-  if(long&&long!==url&&first.why==='gone')try{return await tikwm(long,hd)}catch(e){if(e.why==='photo')throw e}
   if(V<2)throw first.why==='gone'?fail('update'):first;
-  try{return await ttPage(long||url,hd)}catch(e){if(e.why==='photo'||V<3)throw e;return ttPage(long||url,hd,true)}
+  const pick=u=>{const m=/\/(video|photo|v)\/(\d{15,20})/.exec(u||'')||/[?&](?:item_id|aweme_id|share_item_id)()=(\d{15,20})/.exec(u||'');return m&&{photo:m[1]==='photo',id:m[2],user:(/@([^/?]+)\//.exec(u)||[])[1]}};
+  let v=pick(url);
+  if(!v)v=pick((await http(url,{stop:'/(?:video|photo|v)/\\d{15}|[?&](?:item_id|aweme_id|share_item_id)=\\d{15}'})).url);
+  if(!v)try{v=pick(JSON.parse((await http(RELAY+'/resolve?url='+encodeURIComponent(url))).body).url)}catch(e){}
+  if(!v)throw fail(first.why==='gone'?'noid':first.why);
+  if(v.photo)throw fail('photo');
+  const page=`https://www.tiktok.com/@${v.user||'_'}/video/${v.id}`,log=[];
+  for(const [name,f] of [['tikwm',()=>tikwm(page,hd)],['공유',()=>ttEmbed(v)],['페이지',()=>ttPage(page,v,hd)],['PC',()=>V>2&&ttPage(page,v,hd,true)],['재생기',()=>V>4&&ttPlayer(v)]]){
+    try{const d=await f();if(d&&(!d.id||String(d.id)===v.id))return {...d,id:v.id,author:d.author||v.user}}
+    catch(e){if(['photo','region','login'].includes(e.why))throw e;log.push(name+': '+(e.message||e.why).slice(0,45))}
+  }
+  throw fail('ttpage',log.join(' / '));
+}
+async function ttEmbed(v){
+  for(let a=0;a<3;a++){
+    if(a)await sleep(1500*a);
+    const r=await http('https://www.tiktok.com/embed/v2/'+v.id);
+    if(r.error)throw fail('net',r.error);
+    if(r.status===429)continue;
+    const m=/<script[^>]+id="__FRONTITY_CONNECT_STATE__"[^>]*>([\s\S]*?)<\/script>/.exec(r.body||'');
+    if(!m)throw fail('ttpage',r.status+' 정보 없음');
+    const d=deep(JSON.parse(m[1]),'videoData'),i=d&&d.itemInfos;
+    if(!i)throw fail('ttpage',r.status+' 영상 없음');
+    if(d.imagePostInfo||i.imagePostInfo)throw fail('photo');
+    const u=secure(i.video&&i.video.urls);
+    if(!u.length)throw fail('ttpage','주소 없음');
+    return {id:i.id,title:i.text,author:d.authorInfos&&d.authorInfos.uniqueId,groups:[u],ref:'https://www.tiktok.com/'};
+  }
+  throw fail('limit','429');
+}
+async function ttPlayer(v){
+  const p=await openPage(`https://www.tiktok.com/player/v1/${v.id}?autoplay=1&muted=1&rel=0`,false,{play:true}),u=secure(p.media).slice(0,1);
+  if(!u.length)throw fail('ttpage','재생 안 됨');
+  return {id:v.id,title:(p.title||'').replace(/\s*[|-]?\s*TikTok.*$/i,''),groups:[u],ref:'https://www.tiktok.com/',cookie:p.cookie||'',ua:p.ua||''};
 }
 function deep(o,k,n=0){if(!o||typeof o!=='object'||n>7)return null;if(o[k])return o[k];for(const v of Object.values(o)){const r=deep(v,k,n+1);if(r)return r}return null}
 let pageLine=Promise.resolve();
 // 페이지는 한 번에 하나만 연다. 여러 개를 함께 열면 느려져서 시간 안에 못 읽는다
-const openPage=(url,desktop)=>{const r=pageLine.then(()=>call(id=>V>2?N.page2(id,url,!!desktop,25000):N.page(id,url)));pageLine=r;return r};
-async function ttPage(url,hd,desktop){
+const openPage=(url,desktop,{play=false}={})=>{const r=pageLine.then(()=>call(id=>V>4?N.page3(id,url,!!desktop,play?20000:12000,'__INITIAL_STATE__|playAddr',play):V>2?N.page2(id,url,!!desktop,25000):N.page(id,url)));pageLine=r;return r};
+async function ttPage(url,want,hd,desktop){
   const p=await openPage(url,desktop);let it=null,code=0,keys='';
   try{const j=JSON.parse(p.body),sc=j.__DEFAULT_SCOPE__||j,k=Object.keys(sc).find(k=>/video[.-]detail/.test(k));code=k&&sc[k].statusCode||0;keys=Object.keys(sc).map(k=>k.replace('webapp.','')).join(',')}catch(e){}
   try{it=deep(JSON.parse(p.body),'itemStruct')}catch(e){}
+  if(it&&String(it.id)!==want.id)it=null;   // 추천 영상 등 다른 영상이면 버린다
   if(it&&it.imagePost)throw fail('photo');
   const v=(it&&it.video)||{},src=a=>a&&(typeof a==='string'?a:a.src);
   const rates=[...(v.bitrateInfo||[])].sort((a,b)=>(b.Bitrate||0)-(a.Bitrate||0)).map(b=>b.PlayAddr&&b.PlayAddr.UrlList);
-  const one=[[src(v.playAddr)],[p.video]];
+  const one=[[src(v.playAddr)]];
   const groups=(hd?[...rates,...one]:[...one,...rates]).map(secure).filter(g=>g.length).slice(0,6);
   if(!groups.length){
     if(code===10204)throw fail('region');
     if(it&&it.isContentClassified||[10216,10222].includes(code))throw fail('login');
-    throw fail('ttpage',[desktop?'PC':'모바일',p.error||(p.url||'').replace(/^https:\/\/www\.tiktok\.com|\?.*$/g,'').slice(0,40),code||'',keys?keys.slice(0,60):'정보 없음'].filter(Boolean).join(' / '));
+    throw fail('ttpage',[p.error,code||'',keys?keys.slice(0,40):'정보 없음'].filter(Boolean).join(' '));
   }
-  return {id:(it&&it.id)||(url.match(/\d{15,}/)||[''])[0],title:it&&it.desc,author:it&&it.author&&(it.author.uniqueId||it.author)||(url.match(/@([^/]+)/)||[])[1],groups,ref:'https://www.tiktok.com/',cookie:p.cookie||'',ua:p.ua||''};
+  return {id:it.id,title:it.desc,author:it.author&&(it.author.uniqueId||it.author),groups,ref:'https://www.tiktok.com/',cookie:p.cookie||'',ua:p.ua||''};
 }
 
 /* 도우인 */
@@ -192,7 +223,7 @@ async function xhs(url,hd){
 }
 
 /* 진행 */
-const WHY={update:'지금 버전으로는 받을 수 없는 영상이에요. 맨 위의 "업데이트 받기"를 눌러 주세요',ttpage:'틱톡 페이지에서 영상을 읽지 못했어요',region:'삭제됐거나 이 지역에서는 볼 수 없는 영상이에요',login:'로그인하거나 나이를 확인해야 볼 수 있는 영상이에요',net:'인터넷 연결이 끊겼거나 서버가 답하지 않아요',limit:'요청이 몰려 잠시 막혔어요. 몇 초 뒤 재시도하세요',gone:'영상을 찾지 못했어요',photo:'사진 게시물이라 영상이 없어요',dl:'영상 파일을 받지 못했어요'};
+const WHY={update:'지금 버전으로는 받을 수 없는 영상이에요. 맨 위의 "업데이트 받기"를 눌러 주세요',noid:'이 주소가 가리키는 영상을 찾지 못했어요',ttpage:'여러 방법으로 찾았지만 영상을 받지 못했어요',region:'삭제됐거나 이 지역에서는 볼 수 없는 영상이에요',login:'로그인하거나 나이를 확인해야 볼 수 있는 영상이에요',net:'인터넷 연결이 끊겼거나 서버가 답하지 않아요',limit:'요청이 몰려 잠시 막혔어요. 몇 초 뒤 재시도하세요',gone:'영상을 찾지 못했어요',photo:'사진 게시물이라 영상이 없어요',dl:'영상 파일을 받지 못했어요'};
 /* 상태: wait 차례 기다림, run 받는 중, again 나중에 자동 재시도, stop 중지함, ok, bad, dup */
 let items=[],paused=false,batch=0;
 const live=()=>items.filter(x=>x.s==='run'),left=()=>items.some(x=>['wait','run','again'].includes(x.s));
@@ -246,7 +277,7 @@ async function one(x){
   }catch(e){
     if(x.halt)return set(x,{s:x.halt==='all'?'wait':'stop',halt:''});
     if(e.why!=='photo'&&e.why!=='update'&&!x.tries){x.tries=1;return set(x,{s:'again',why:'잠시 뒤 자동으로 다시 시도해요'})}
-    const more=['dl','ttpage','gone'].includes(e.why)&&e.message!==e.why?' ('+e.message.slice(0,140)+')':'';
+    const more=['dl','ttpage','gone'].includes(e.why)&&e.message!==e.why?' ('+e.message.slice(0,260)+')':'';
     set(x,{s:'bad',code:e.why,why:(e.why==='block'?s[0]+'에서 열어 주지 않았어요. 앱에서 공유 주소를 새로 복사해 넣어 보세요':WHY[e.why]||'오류가 났어요: '+e.message)+more});
   }finally{if(mine===batch)pump()}
 }

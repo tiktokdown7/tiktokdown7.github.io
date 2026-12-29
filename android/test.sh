@@ -32,5 +32,5 @@ while read -r f <&3; do echo "$(basename "$f") $(stat -c %s "$f") $(ffprobe -v e
 adb shell input swipe 500 500 500 1900; sleep 2; X=$(tapon "종료"); echo "exit: $X" >> $O/log.txt; [ -n "$X" ] && adb shell input tap $X; sleep 3
 echo "running after exit: [$(adb shell pidof $A)]" >> $O/log.txt; adb exec-out screencap -p > $O/4.png
 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $A/.MainActivity >/dev/null 2>&1; sleep 8; adb exec-out screencap -p > $O/5.png
-{ echo "== files"; adb shell "ls -la /sdcard/Movies/*/"; echo "== mediastore"; adb shell content query --uri content://media/external/video/media --projection _display_name:_size:duration:width:height:is_pending; echo "== crashes"; adb logcat -d | grep -E "AndroidRuntime|chromium.*(Error|error)|$A" | tail -40; } >> $O/log.txt 2>&1
+{ echo "== files"; adb shell "ls -la /sdcard/Movies/*/"; echo "== mediastore"; adb shell content query --uri content://media/external/video/media --projection _display_name:_size:duration:width:height:is_pending; echo "== crashes"; adb logcat -d | grep -E "AndroidRuntime|SELFTEST|chromium.*(Error|error)|$A" | tail -40; } >> $O/log.txt 2>&1
 exit 0

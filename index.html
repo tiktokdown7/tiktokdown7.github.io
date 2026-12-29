@@ -104,11 +104,13 @@ $('#par').addEventListener('change',()=>{try{localStorage.setItem('tt-par',$('#p
 // 주소가 어느 사이트 것인지
 const SITES=[['틱톡','tt',/^https?:\/\/([\w-]+\.)*tiktok\.com\//i],['도우인','dy',/^https?:\/\/([\w-]+\.)*(ies)?douyin\.com\//i],['샤오홍슈','xhs',/^https?:\/\/([\w-]+\.)*(xhslink\.(com|cn)|xiaohongshu\.com|rednote\.com)\//i]];
 function site(u){return SITES.find(s=>s[2].test(u))}
+// 주소 뒤에 다른 글자가 붙어 와도(예: .../ZSxxxx/Top) 영상 주소까지만 남긴다
+const trim=u=>{const m=/^https?:\/\/(?:(?:vt|vm)\.tiktok\.com\/[\w-]+|(?:www\.|m\.)?tiktok\.com\/t\/[\w-]+|(?:www\.|m\.)?tiktok\.com\/@[^\/?#]*\/(?:video|photo)\/\d{15,20}|v\.douyin\.com\/[\w-]+|xhslink\.(?:com|cn)\/(?:[a-z]\/)?[\w-]+)/i.exec(u);return m?m[0]+(u[m[0].length]==='/'?'/':''):u};
 function parse(){
   const seen=new Set(),out=[];
   const re=/https?:\/\/[^\s"'<>\u0080-￿]+?(?=https?:\/\/|[\s"'<>\u0080-￿]|$)/gi;
   for(const m of ta.value.matchAll(re)){
-    const u=m[0].replace(/[),.;!]+$/,'');
+    const u=trim(m[0].replace(/[),.;!]+$/,''));
     if(!site(u))continue;
     if(!seen.has(u)){seen.add(u);out.push(u)}
   }

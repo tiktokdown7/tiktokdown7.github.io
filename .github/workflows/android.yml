@@ -21,7 +21,11 @@ jobs:
           CODE=${{ github.run_number }} android/build.sh 2>&1 | tee out/build.txt
           keytool -genkeypair -keystore d.jks -storepass android -keypass android -alias d -dname CN=test -keyalg RSA -validity 9999 2>/dev/null
           cp android/build/app-unsigned.apk out/
-          sed -i 's#web.loadUrl(HOME)#web.loadUrl(LOCAL)#' android/src/io/github/tiktokdown7/app/MainActivity.java && android/build.sh
+          sed -i 's#web.loadUrl(HOME)#web.loadUrl(LOCAL)#' android/src/io/github/tiktokdown7/app/MainActivity.java
+          cp android/test/page.html app/page.html && sed -i 's#^cp ../app/index.html build/assets/#cp ../app/index.html ../app/page.html build/assets/#' android/build.sh
+          sed -i 's#^const wait={};#setTimeout(()=>call(id=>N.page3(id,"file:///android_asset/page.html",false,9000,"playAddr",false)).then(r=>{console.log("SELFTEST page "+JSON.stringify([r.title,r.body.length,r.media]));return call(id=>N.page3(id,"file:///android_asset/page.html",true,9000,"x",true))}).then(r=>console.log("SELFTEST play "+JSON.stringify([r.ua.slice(0,40),r.media]))),1500);\n\&#' app/index.html
+          sed -i "s|v1/play)|v1/play)|; s|)\\\\.com/\[^?\]|)\\\\.com(?:\\\\.invalid)?/[^?]|" android/src/io/github/tiktokdown7/app/MainActivity.java; grep -n "Pattern MEDIA" android/src/io/github/tiktokdown7/app/MainActivity.java | tee -a out/build.txt
+          android/build.sh
           java -jar android/build/apksigner.jar sign --ks d.jks --ks-pass pass:android --out android/build/app-debug.apk android/build/app-unsigned.apk
           cp android/build/apksigner.jar out/
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
