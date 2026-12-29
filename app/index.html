@@ -29,6 +29,7 @@ button:disabled{opacity:.5}.go{background:var(--pink);border-color:var(--pink);c
 .top{position:sticky;top:0;z-index:2;background:var(--bg);padding:12px 0 10px;display:flex;gap:10px;align-items:center;justify-content:space-between}.top #msg{margin:0;word-break:keep-all}.top button{flex:none;white-space:nowrap}
 .top[hidden]{display:none}
 .st{display:grid;gap:6px;justify-items:end}.dup{opacity:.72}.dup .why{color:var(--mute)}.info{color:var(--mute)!important}
+.upd button{min-height:36px;margin-left:6px}
 .upd{border:1px solid var(--pink);border-radius:14px;padding:12px 14px;margin:0 0 14px;font-size:15px}.u{padding:4px 0;font-size:13px;color:var(--mute)}
 .tag{display:inline-block;margin-right:6px;padding:0 7px;border-radius:6px;font-size:12px;line-height:20px;color:#fff;background:#3a3a44}.tag.dy{background:#1b66d6}.tag.xhs{background:#d3203a}
 .bar{height:4px;background:var(--line);border-radius:4px;margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--pink)}
@@ -49,6 +50,7 @@ button:disabled{opacity:.5}.go{background:var(--pink);border-color:var(--pink);c
   <div id="noapp" hidden><p class="sub">이 화면은 안드로이드 앱에서만 작동해요. 틱톡, 도우인, 샤오홍슈 영상을 한꺼번에 받아 갤러리에 저장하는 앱이에요.</p><a class="get" href="/app.apk" download>안드로이드 앱 내려받기</a><p class="note">안드로이드 10 이상에서 쓸 수 있어요.</p></div>
   <div id="ui" hidden>
     <div class="upd" id="upd" hidden>새 버전이 나왔어요. 틱톡 영상을 찾는 방법이 하나 더 들어 있어요. <a href="/app.apk">업데이트 받기</a></div>
+    <div class="upd" id="fresh" hidden>화면이 새로 바뀌었어요. <button>지금 적용</button></div>
     <p class="sub">틱톡, 도우인, 샤오홍슈 주소를 섞어 붙여 넣으세요. 줄을 바꾸지 않아도 돼요.</p>
     <div class="card">
       <textarea id="urls" aria-label="영상 주소" placeholder="여기에 주소나 공유 문구를 붙여 넣으세요"></textarea>
@@ -334,9 +336,25 @@ $('#exit').onclick=()=>{
   const d=document.createElement('dialog');d.innerHTML=`<p><b>아직 저장되지 않은 영상이 ${n}개 있어요.</b><br>종료할까요? 받던 영상은 다음에 처음부터 다시 받아야 해요. 입력한 주소는 그대로 남아요.</p><div><button>${busy&&!paused?'계속 받기':'취소'}</button><button class="rt">종료</button></div>`;
   const [no,yes]=d.querySelectorAll('button');no.onclick=()=>d.close();yes.onclick=()=>N.exit(ta.value);d.onclose=()=>d.remove();document.body.append(d);d.showModal();
 };
+/* 화면이 새로 올라왔는지 직접 확인한다. 휴대폰에 저장된 옛 화면을 쓰지 않게 한다.
+   받는 중이거나 목록이 있으면 멋대로 바꾸지 않고 알려만 준다 */
+let newest=0,asking=false;
+const fresh=()=>{try{sessionStorage.setItem('fresh',newest)}catch(e){}if(V>3)N.keep(ta.value);location.replace(location.pathname+'?t='+newest)};
+async function checkFresh(){
+  if(asking||document.hidden||location.protocol==='file:')return;asking=true;
+  try{
+    const r=await fetch(location.pathname+'?t='+Date.now(),{method:'HEAD',cache:'no-store'}),t=Date.parse(r.headers.get('last-modified')||'');
+    let tried=0;try{tried=+sessionStorage.getItem('fresh')||0}catch(e){}
+    if(r.ok&&t>Date.parse(document.lastModified)&&t>tried)newest=t;
+  }catch(e){}
+  asking=false;
+  if(newest)if(items.length||$('dialog'))$('#fresh').hidden=false;else fresh();
+}
+$('#fresh button').onclick=()=>left()?toast('받는 중이에요. 다 받은 뒤에 눌러 주세요'):fresh();
+document.addEventListener('visibilitychange',checkFresh);setInterval(checkFresh,60000);
 window.onShared=()=>add(N.shared());
 ta.value=(V>3?N.saved():null)??store('urls')??'';for(const k of['q','par']){const v=store(k);if(v)$('#'+k).value=v;$('#'+k).onchange=e=>store(k,e.target.value)}
-ta.oninput=count;count();onShared();
+ta.oninput=count;count();onShared();checkFresh();
 }
 }
 </script>
