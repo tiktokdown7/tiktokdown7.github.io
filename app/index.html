@@ -44,11 +44,15 @@ button:disabled{opacity:.5}.go{background:var(--pink);border-color:var(--pink);c
 .item .u{white-space:normal;overflow:visible;overflow-wrap:anywhere;line-height:1.5}
 .item .u{display:flex;align-items:center;padding:0;font-size:min(13px,3.45vw)}.item .u .tag{flex:none;font-size:11px;padding:0 5px;margin-right:5px}.item .u span{letter-spacing:-.01em}.item .u span{overflow-wrap:anywhere}
 .item .cp{flex:none;min-height:32px;margin:4px 0 4px 6px;padding:0 7px;border-radius:9px;font-size:12px;color:var(--ink)}.cp.on{color:var(--ok);border-color:var(--ok)}
+.ttl{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 8px}header #ver{min-height:44px;padding:0 4px;border:0;color:#6cb0ff;font-size:15px;text-decoration:underline;text-underline-offset:3px}
+dialog.log{width:min(420px,92vw);max-height:82vh;padding:0;overflow:hidden}dialog.log[open]{display:flex;flex-direction:column}
+.log h2{font-size:18px;margin:0;padding:18px 20px 12px}.log .body{display:block;overflow-y:auto;padding:0 20px 4px;overscroll-behavior:contain}.log h3{font-size:15px;margin:0 0 2px}.log h3 span{font-weight:400;font-size:13px;color:var(--mute);margin-left:6px}
+.log ul{margin:0 0 16px;padding-left:18px;font-size:14px;color:#d5d5dc;word-break:keep-all}.log>button{flex:none;margin:12px 20px 18px}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header><h1>일괄 다운로드</h1><button id="exit" hidden>종료</button></header>
+  <header><div class="ttl"><h1>일괄 다운로드</h1><button id="ver" aria-haspopup="dialog" hidden></button></div><button id="exit" hidden>종료</button></header>
   <div id="noapp" hidden><p class="sub">이 화면은 안드로이드 앱에서만 작동해요. 틱톡, 도우인, 샤오홍슈 영상을 한꺼번에 받아 갤러리에 저장하는 앱이에요.</p><a class="get" href="/app.apk" download>안드로이드 앱 내려받기</a><p class="note">안드로이드 10 이상에서 쓸 수 있어요.</p></div>
   <div id="ui" hidden>
     <div class="upd" id="upd" hidden>새 버전이 나왔어요. 다른 앱을 쓰거나 화면을 꺼도 계속 받아요. <a href="/app.apk">업데이트 받기</a></div>
@@ -75,6 +79,23 @@ $(N?'#ui':'#noapp').hidden=false;
 if(N){
 /* 앱과 주고받기 */
 const V=N.version();$('#upd').hidden=V>5;$('#exit').hidden=V<4;
+/* 버전과 업데이트 내역. 새 설치 파일을 내면 VER 에 번호를, 바뀐 것이 있으면 LOG 맨 위에 추가한다 */
+const VER={1:'1.3',2:'1.4',3:'1.6',4:'1.9',5:'1.12',6:'1.15'},LOG=[
+  ['1.15','12월 29~30일',['다른 앱을 쓰거나 화면을 꺼도 계속 받기','받는 동안 알림창에 진행 상황 표시','버전과 업데이트 내역 보기']],
+  ['1.12','12월 29일',['틱톡 영상 대신 로고 화면이 저장되던 문제 수정','주소 뒤에 다른 글자가 붙어도 인식','주소 전체 표시, 복사 버튼 추가','앱 화면이 자동으로 최신으로 바뀜','샤오홍슈는 로고 없는 원본부터 받기']],
+  ['1.9','12월 29일',['종료 버튼 추가, 덜 받았으면 한 번 더 확인','마지막에 입력한 주소 기억']],
+  ['1.6','12월 29일',['일시정지, 이어받기, 영상별 중지','중복된 주소를 "몇 번과 중복됨"으로 표시','실패하면 자동으로 다시 시도','샤오홍슈 받는 속도 개선']],
+  ['1.4','12월 29일',['주소를 누르면 복사','틱톡 영상을 찾는 방법 추가']],
+  ['1.3','12월 27일',['첫 버전: 틱톡, 도우인, 샤오홍슈 영상을 한 번에 받아 갤러리에 저장']]
+];
+$('#ver').hidden=false;$('#ver').textContent='V'+(VER[V]||LOG[0][0]);
+$('#ver').onclick=()=>{
+  if($('dialog'))return;
+  const d=document.createElement('dialog');d.className='log';d.setAttribute('aria-label','업데이트 내역');
+  d.innerHTML='<h2>업데이트 내역</h2><div class="body" tabindex="0">'+LOG.map(([v,day,l])=>`<h3>V${v}${v===VER[V]?' (지금 버전)':''}<span>${day}</span></h3><ul>${l.map(x=>`<li>${x}</li>`).join('')}</ul>`).join('')+'</div><button>닫기</button>';
+  d.onclick=e=>{if(e.target===d||e.target.closest('button'))d.close()};d.onclose=()=>d.remove();
+  document.body.append(d);d.showModal();d.querySelector('.body').scrollTop=0;
+};
 if(V>5)$('#bg').textContent='다른 앱을 쓰거나 화면을 꺼도 계속 받아요. 최근 앱 화면에서 앱을 밀어서 닫으면 멈춰요.';
 const wait={};let seq=0;
 window.__n=(id,v)=>{const w=wait[id];if(!w)return;if(w.step&&v.got!==undefined)return w.step(v);delete wait[id];w.ok(v)};
