@@ -79,7 +79,7 @@ public class MainActivity extends Activity {
     @JavascriptInterface public int version() { return 4; }
     /** 입력칸 내용. 웹 저장소는 앱이 갑자기 꺼지면 늦게 적힐 수 있어 따로 둔다. 저장한 적이 없으면 null. */
     @JavascriptInterface public String saved() { return getSharedPreferences("app", 0).getString("text", null); }
-    @JavascriptInterface public void save(String t) { getSharedPreferences("app", 0).edit().putString("text", t).apply(); }
+    @JavascriptInterface public void keep(String t) { getSharedPreferences("app", 0).edit().putString("text", t).apply(); }
     @JavascriptInterface public void exit(String t) {
       getSharedPreferences("app", 0).edit().putString("text", t).commit();
       for (Getter g : tasks.values()) g.stop = true;

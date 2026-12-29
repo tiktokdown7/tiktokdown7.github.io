@@ -81,7 +81,7 @@ function parse(){
 }
 const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){}};
 const plain=u=>u.replace(/^http:/,'https:').replace(/[?#].*$/,m=>/xiaohongshu|rednote|modal_id|aweme_id/.test(u)?m:'').replace(/\/$/,'');
-function count(){const l=parse(),n=new Set(l.map(plain)).size;$('#count').textContent=`링크 ${l.length}개`+(n<l.length?` (중복 ${l.length-n}개)`:'');store('urls',ta.value);if(V>3)N.save(ta.value)}
+function count(){const l=parse(),n=new Set(l.map(plain)).size;$('#count').textContent=`링크 ${l.length}개`+(n<l.length?` (중복 ${l.length-n}개)`:'');store('urls',ta.value);if(V>3)N.keep(ta.value)}
 
 /* 틱톡 */
 let next=0;
@@ -290,8 +290,11 @@ const add=t=>{if(t.trim()){ta.value=(ta.value.trim()?ta.value.trim()+'\n':'')+t.
 $('#paste').onclick=()=>add(N.clip());
 $('#clear').onclick=()=>{if(live().length)return toast('받는 중이에요. 먼저 일시정지해 주세요');if(V>2)for(const x of items)N.drop(x.key);clearTimeout(later);batch++;items=[];paused=false;ta.value='';$('#list').innerHTML='';sum();count()};
 $('#exit').onclick=()=>{
-  if(!live().length)return N.exit(ta.value);
-  const d=document.createElement('dialog');d.innerHTML='<p>아직 받는 중인 영상이 있어요. 종료하면 받던 영상은 다음에 처음부터 다시 받아야 해요.</p><div><button>계속 받기</button><button class="rt">종료</button></div>';
+  if($('dialog'))return;
+  // 받는 중, 일시정지, 중지, 실패까지 아직 저장되지 않은 영상이 있으면 먼저 묻는다
+  const busy=left(),n=items.filter(x=>['wait','run','again','stop'].includes(x.s)||x.s==='bad'&&x.code!=='photo').length;
+  if(!n)return N.exit(ta.value);
+  const d=document.createElement('dialog');d.innerHTML=`<p><b>아직 저장되지 않은 영상이 ${n}개 있어요.</b><br>종료할까요? 받던 영상은 다음에 처음부터 다시 받아야 해요. 입력한 주소는 그대로 남아요.</p><div><button>${busy&&!paused?'계속 받기':'취소'}</button><button class="rt">종료</button></div>`;
   const [no,yes]=d.querySelectorAll('button');no.onclick=()=>d.close();yes.onclick=()=>N.exit(ta.value);d.onclose=()=>d.remove();document.body.append(d);d.showModal();
 };
 window.onShared=()=>add(N.shared());
