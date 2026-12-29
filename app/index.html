@@ -82,7 +82,7 @@ const V=N.version();$('#upd').hidden=V>6;$('#exit').hidden=V<4;
 /* 버전과 업데이트 내역. 같은 날 고친 것은 한 버전으로 묶고, 날짜가 바뀌면 번호를 1 올려 LOG 맨 위에 추가한다.
    날짜는 그 버전을 마지막으로 고친 날(한국 시각) 하나만 적는다. VER 는 설치 파일 번호 -> 그 파일이 나온 버전 */
 const VER={1:'1.1',2:'1.2',3:'1.2',4:'1.2',5:'1.2',6:'1.3',7:'1.3'},LOG=[
-  ['1.3','12월 30일',['다른 앱을 쓰거나 화면을 꺼도 계속 받기','받는 동안 알림창에 진행 상황 표시','받는 속도 표시, 다 받은 막대는 회색으로 표시','느린 서버에 걸리면 빠른 서버로 옮겨 받기','버전과 업데이트 내역 보기']],
+  ['1.3','12월 30일',['다른 앱을 쓰거나 화면을 꺼도 계속 받기','받는 동안 알림창에 진행 상황 표시','받는 속도와 남은 시간, 걸린 시간 표시','다 받은 막대는 회색으로 표시','느린 서버에 걸리면 빠른 서버로 옮겨 받기','버전과 업데이트 내역 보기']],
   ['1.2','12월 29일',['샤오홍슈는 로고 없는 원본부터 받기','틱톡 영상 대신 로고 화면이 저장되던 문제 수정','주소 뒤에 다른 글자가 붙어도 인식','주소 전체 표시, 복사 버튼 추가','앱 화면이 자동으로 최신으로 바뀜','종료 버튼 추가, 마지막에 입력한 주소 기억','일시정지, 이어받기, 영상별 중지','실패하면 자동으로 다시 시도','중복된 주소를 "몇 번과 중복됨"으로 표시']],
   ['1.1','12월 27일',['첫 버전: 틱톡, 도우인, 샤오홍슈 영상을 한 번에 받아 갤러리에 저장']]
 ];
@@ -294,21 +294,30 @@ function draw(x){
 }
 const speed=()=>live().reduce((a,x)=>a+pace(x),0);
 function sum(){
-  const n=s=>items.filter(x=>x.s===s).length,d=n('dup'),busy=left();
-  $('#msg').textContent=items.length?`${items.length-d}개 중 ${n('ok')}개 저장됨`+(d?` · 중복 ${d}개`:'')+(n('bad')?` · 실패 ${n('bad')}개`:'')+(n('stop')?` · 중지 ${n('stop')}개`:'')+(paused&&busy?' · 일시정지':busy?' · '+(speed()?per(speed()):'받는 중'):''):'';
+  const n=s=>items.filter(x=>x.s===s).length,d=n('dup'),busy=left(),on=live().length>0;
+  if(on&&!since)since=Date.now();if(!on&&since){ran+=Date.now()-since;since=0}
+  $('#msg').textContent=items.length?`${items.length-d}개 중 ${n('ok')}개 저장됨`+(d?` · 중복 ${d}개`:'')+(n('bad')?` · 실패 ${n('bad')}개`:'')+(n('stop')?` · 중지 ${n('stop')}개`:'')+(paused&&busy?' · 일시정지':busy?' · '+(speed()?per(speed())+eta(rest(),speed()):'받는 중'):since||ran?` · 총 ${span(ran+(since&&Date.now()-since))} 걸림`:''):'';
   $('#top').hidden=!items.length;$('#pause').hidden=!busy||V<3;$('#pause').textContent=paused?'다시 시작':'전체 일시정지';$('#pause').className=paused?'rt':'';
   $('#start').disabled=busy;$('#again').hidden=busy||!n('bad');N.keepOn(busy&&!paused);
   if(V>5)N.work(!!live().length||busy&&!paused,n('ok'),items.length-d);
 }
 // 최근 3초 동안 받은 양으로 속도를 낸다. 새로 받은 것이 없으면 0 으로 내려간다
 const pace=x=>{const l=x.log||[],t=Date.now();while(l.length>2&&t-l[1][0]>3000)l.shift();return l.length>1?Math.max(0,(l[l.length-1][1]-l[0][1])/Math.max(600,t-l[0][0])*1000):0};
-const per=v=>v<1048576?`초당 ${Math.round(v/1024)}KB`:`초당 ${(v/1048576).toFixed(1)}MB`;
-function show(x){x.drawn=Date.now();x.why=`${mb(x.got)} / ${mb(x.total)}`+((x.log||[]).length>1?' · '+per(pace(x)):'');draw(x)}
+const per=v=>v<1048576?`초당\u00a0${Math.round(v/1024)}KB`:`초당\u00a0${(v/1048576).toFixed(1)}MB`;
+const span=ms=>{const t=Math.max(1,Math.round(ms/1000)),h=Math.floor(t/3600),m=Math.floor(t%3600/60);return h?`${h}시간 ${m}분`:m?`${m}분${t%60?` ${t%60}초`:''}`:`${t}초`};
+const eta=(n,v)=>v>1024?` · 약\u00a0${span(n/v*1000)}\u00a0남음`:'';
+// 전체 남은 시간. 아직 크기를 모르는 영상은 지금까지 본 영상의 평균 크기로 어림한다
+function rest(){
+  const known=items.filter(x=>x.total),todo=items.filter(x=>['run','wait','again'].includes(x.s));if(!known.length)return 0;
+  const mean=known.reduce((a,x)=>a+x.total,0)/known.length;return todo.reduce((a,x)=>a+(x.total?x.total-(x.got||0):mean),0);
+}
+let ran=0,since=0;   // 실제로 받은 시간만 센다. 일시정지한 동안은 빼고
+function show(x){x.drawn=Date.now();x.why=`${mb(x.got)} / ${mb(x.total)}`+((x.log||[]).length>1?' · '+per(pace(x))+eta(x.total-x.got,pace(x)):'');draw(x)}
 const took=(x,r)=>{const f=x.from,t=f&&Date.now()-f[0],n=f&&(r.size||0)-f[1];return t>300&&n>3e5?` · 평균 ${per(n/t*1000)}`+(r.via?` (${r.via.replace(/^sns-(video-)?|\..*$/g,'')})`:''):''};
 setInterval(()=>{const l=live().filter(x=>x.log&&x.log.length&&!x.halt);if(l.length){l.forEach(x=>{if(Date.now()-(x.drawn||0)>900)show(x)});sum()}},1000);
 const set=(x,o)=>{Object.assign(x,o);draw(x);sum()};
 async function one(x){
-  const mine=batch,s=site(x.url),q=$('#q').value,hd=q!=='sd';
+  const mine=batch,t0=Date.now(),s=site(x.url),q=$('#q').value,hd=q!=='sd';
   x.force=false;set(x,{s:'run',halt:'',why:''});
   try{
     // 주소는 시간이 지나면 만료되므로 오래 멈췄다면 새로 찾는다
@@ -326,7 +335,7 @@ async function one(x){
       if(!x.logo&&d.groups.length)r=await get(d.groups);
       if((!r||r.error)&&spare.length&&!x.halt){x.logo=true;x.pct=0;r=await get(spare)}
       r=r||{stopped:true};
-      if(r.done)return set(x,{s:'ok',uri:r.uri,why:mb(r.size||0)+took(x,r)+(x.logo?' · 로고 없는 파일이 없어서 로고가 있는 영상으로 받았어요':d.noOri?' · 원본이 없어서 변환본으로 받았어요':'')});
+      if(r.done)return set(x,{s:'ok',uri:r.uri,why:mb(r.size||0)+` · ${span((x.ms||0)+Date.now()-t0)} 걸림`+took(x,r)+(x.logo?' · 로고 없는 파일이 없어서 로고가 있는 영상으로 받았어요':d.noOri?' · 원본이 없어서 변환본으로 받았어요':'')});
       if(!r.stopped){x.d=null;x.pct=0;x.logo=false;throw fail('dl',r.error)}
     }
     set(x,{s:x.halt==='all'?'wait':'stop',halt:''});
@@ -335,7 +344,7 @@ async function one(x){
     if(e.why!=='photo'&&e.why!=='update'&&!x.tries){x.tries=1;return set(x,{s:'again',why:'잠시 뒤 자동으로 다시 시도해요'})}
     const more=['dl','ttpage','gone'].includes(e.why)&&e.message!==e.why?' ('+e.message.slice(0,260)+')':'';
     set(x,{s:'bad',code:e.why,why:(e.why==='block'?s[0]+'에서 열어 주지 않았어요. 앱에서 공유 주소를 새로 복사해 넣어 보세요':WHY[e.why]||'오류가 났어요: '+e.message)+more});
-  }finally{if(mine===batch)pump()}
+  }finally{x.ms=(x.ms||0)+Date.now()-t0;if(mine===batch)pump()}
 }
 let later;
 function pump(){
@@ -348,7 +357,7 @@ function pump(){
 $('#start').onclick=()=>{
   ta.blur();const l=parse();if(!l.length){toast('틱톡, 도우인, 샤오홍슈 주소를 찾지 못했어요');return}
   if(V>2)for(const x of items)N.drop(x.key);
-  batch++;paused=false;const seen={};
+  batch++;paused=false;ran=since=0;const seen={};
   items=l.map((url,i)=>{const p=plain(url),d=seen[p];if(d===undefined)seen[p]=i;return {i,url,key:batch+'-'+i,s:d===undefined?'wait':'dup',why:d===undefined?'':`${d+1}번과 중복됨`}});
   $('#list').innerHTML=l.map((u,i)=>`<li class="item" data-b="${batch}"><span class="num">${i+1}</span><div><div class="t"></div><div class="u" data-c="${i}"><b class="tag ${site(u)[1]}">${site(u)[0]}</b><span>${esc(u)}</span><button class="cp" aria-label="주소 복사">복사</button></div><div class="why"></div><div class="bar"><i></i></div></div><span class="st"></span></li>`).join('');
   items.forEach(draw);pump();
