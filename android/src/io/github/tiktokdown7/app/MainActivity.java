@@ -26,6 +26,7 @@ public class MainActivity extends Activity {
   static final String[] SITES = {"tikwm.com", "tiktok.com", "douyin.com", "iesdouyin.com", "amemv.com", "snssdk.com", "xhslink.com", "xhslink.cn", "xiaohongshu.com", "rednote.com", "douyin-down7.vanillas2ky7.workers.dev"};
   final ExecutorService pool = Executors.newCachedThreadPool();
   WebView web;
+  boolean exiting;
   String shared = "";
   final Map<String, Getter> tasks = new ConcurrentHashMap<>();   // 멈춘 것까지 포함해 받는 중인 영상
 
@@ -50,7 +51,7 @@ public class MainActivity extends Activity {
     web.loadUrl(HOME);
   }
   @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); take(i); web.evaluateJavascript("window.onShared&&onShared()", null); }
-  @Override protected void onDestroy() { pool.shutdownNow(); web.destroy(); super.onDestroy(); }
+  @Override protected void onDestroy() { pool.shutdownNow(); web.destroy(); super.onDestroy(); if (exiting) System.exit(0); }
   @Override public void onBackPressed() { moveTaskToBack(true); }
 
   void take(Intent i) {
@@ -75,7 +76,15 @@ public class MainActivity extends Activity {
   }
 
   public class Bridge {
-    @JavascriptInterface public int version() { return 3; }
+    @JavascriptInterface public int version() { return 4; }
+    /** 입력칸 내용. 웹 저장소는 앱이 갑자기 꺼지면 늦게 적힐 수 있어 따로 둔다. 저장한 적이 없으면 null. */
+    @JavascriptInterface public String saved() { return getSharedPreferences("app", 0).getString("text", null); }
+    @JavascriptInterface public void save(String t) { getSharedPreferences("app", 0).edit().putString("text", t).apply(); }
+    @JavascriptInterface public void exit(String t) {
+      getSharedPreferences("app", 0).edit().putString("text", t).commit();
+      for (Getter g : tasks.values()) g.stop = true;
+      runOnUiThread(() -> { exiting = true; finishAndRemoveTask(); });
+    }
     @JavascriptInterface public void copy(String t) { runOnUiThread(() -> ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("link", t))); }
     @JavascriptInterface public String shared() { synchronized (MainActivity.this) { String t = shared; shared = ""; return t; } }
     @JavascriptInterface public String clip() {

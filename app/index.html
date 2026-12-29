@@ -9,6 +9,8 @@
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif}
 .wrap{max-width:720px;margin:0 auto;padding:20px 16px 40px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}header h1{margin:0}header button{flex:none}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:20px;width:min(320px,86vw)}dialog::backdrop{background:#000a}dialog p{margin:0 0 16px}dialog div{display:flex;gap:10px;justify-content:flex-end}
 h1{font-size:28px;line-height:1.1;margin:0 0 6px;font-weight:900}
 .sub{color:var(--mute);margin:0 0 16px;font-size:15px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
@@ -37,10 +39,10 @@ button:disabled{opacity:.5}.go{background:var(--pink);border-color:var(--pink);c
 </head>
 <body>
 <div class="wrap">
-  <h1>일괄 다운로드</h1>
+  <header><h1>일괄 다운로드</h1><button id="exit" hidden>종료</button></header>
   <div id="noapp" hidden><p class="sub">이 화면은 안드로이드 앱에서만 작동해요. 틱톡, 도우인, 샤오홍슈 영상을 한꺼번에 받아 갤러리에 저장하는 앱이에요.</p><a class="get" href="/app.apk" download>안드로이드 앱 내려받기</a><p class="note">안드로이드 10 이상에서 쓸 수 있어요.</p></div>
   <div id="ui" hidden>
-    <div class="upd" id="upd" hidden>새 버전이 나왔어요. 일시정지, 이어받기와 샤오홍슈 속도 개선이 들어 있어요. <a href="/app.apk">업데이트 받기</a></div>
+    <div class="upd" id="upd" hidden>새 버전이 나왔어요. 오른쪽 위에 종료 버튼이 생겨요. <a href="/app.apk">업데이트 받기</a></div>
     <p class="sub">틱톡, 도우인, 샤오홍슈 주소를 섞어 붙여 넣으세요. 줄을 바꾸지 않아도 돼요.</p>
     <div class="card">
       <textarea id="urls" aria-label="영상 주소" placeholder="여기에 주소나 공유 문구를 붙여 넣으세요"></textarea>
@@ -62,7 +64,7 @@ const RELAY='https://douyin-down7.vanillas2ky7.workers.dev';
 $(N?'#ui':'#noapp').hidden=false;
 if(N){
 /* 앱과 주고받기 */
-const V=N.version();$('#upd').hidden=V>2;
+const V=N.version();$('#upd').hidden=V>3;$('#exit').hidden=V<4;
 const wait={};let seq=0;
 window.__n=(id,v)=>{const w=wait[id];if(!w)return;if(w.step&&v.got!==undefined)return w.step(v);delete wait[id];w.ok(v)};
 const call=(run,step)=>new Promise(ok=>{const id='c'+(++seq);wait[id]={ok,step};run(id)});
@@ -79,7 +81,7 @@ function parse(){
 }
 const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){}};
 const plain=u=>u.replace(/^http:/,'https:').replace(/[?#].*$/,m=>/xiaohongshu|rednote|modal_id|aweme_id/.test(u)?m:'').replace(/\/$/,'');
-function count(){const l=parse(),n=new Set(l.map(plain)).size;$('#count').textContent=`링크 ${l.length}개`+(n<l.length?` (중복 ${l.length-n}개)`:'');store('urls',ta.value)}
+function count(){const l=parse(),n=new Set(l.map(plain)).size;$('#count').textContent=`링크 ${l.length}개`+(n<l.length?` (중복 ${l.length-n}개)`:'');store('urls',ta.value);if(V>3)N.save(ta.value)}
 
 /* 틱톡 */
 let next=0;
@@ -287,8 +289,13 @@ function copy(u){
 const add=t=>{if(t.trim()){ta.value=(ta.value.trim()?ta.value.trim()+'\n':'')+t.trim();count()}};
 $('#paste').onclick=()=>add(N.clip());
 $('#clear').onclick=()=>{if(live().length)return toast('받는 중이에요. 먼저 일시정지해 주세요');if(V>2)for(const x of items)N.drop(x.key);clearTimeout(later);batch++;items=[];paused=false;ta.value='';$('#list').innerHTML='';sum();count()};
+$('#exit').onclick=()=>{
+  if(!live().length)return N.exit(ta.value);
+  const d=document.createElement('dialog');d.innerHTML='<p>아직 받는 중인 영상이 있어요. 종료하면 받던 영상은 다음에 처음부터 다시 받아야 해요.</p><div><button>계속 받기</button><button class="rt">종료</button></div>';
+  const [no,yes]=d.querySelectorAll('button');no.onclick=()=>d.close();yes.onclick=()=>N.exit(ta.value);d.onclose=()=>d.remove();document.body.append(d);d.showModal();
+};
 window.onShared=()=>add(N.shared());
-ta.value=store('urls')||'';for(const k of['q','par']){const v=store(k);if(v)$('#'+k).value=v;$('#'+k).onchange=e=>store(k,e.target.value)}
+ta.value=(V>3?N.saved():null)??store('urls')??'';for(const k of['q','par']){const v=store(k);if(v)$('#'+k).value=v;$('#'+k).onchange=e=>store(k,e.target.value)}
 ta.oninput=count;count();onShared();
 }
 }
