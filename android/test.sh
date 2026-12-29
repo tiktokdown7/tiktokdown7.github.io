@@ -17,6 +17,13 @@ P
   [ -n "$B" ] && break; sleep 5
 done
 echo "button: $B" >> $O/log.txt; [ -n "$B" ] && adb shell input tap $B
+tapon() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml $O/p.xml >/dev/null 2>&1; T="$1" python3 -c "
+import re,os
+s=open('out/p.xml',encoding='utf8').read();m=re.search('text=\"'+os.environ['T']+'\"[^>]*?bounds=\"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]\"',s)
+print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else print('')"; }
+P=$(tapon "전체 일시정지"); echo "pause: $P" >> $O/log.txt; [ -n "$P" ] && adb shell input tap $P; sleep 4; adb exec-out screencap -p > $O/p.png
+adb shell "run-as $A ls -la cache" >> $O/log.txt 2>&1
+R=$(tapon "다시 시작"); echo "resume: $R" >> $O/log.txt; [ -n "$R" ] && adb shell input tap $R
 for i in 1 2 3 4; do sleep 20; adb exec-out screencap -p > $O/2.png; done
 adb shell input swipe 500 1500 500 500; sleep 2; adb exec-out screencap -p > $O/3.png
 adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml $O/u.xml >/dev/null 2>&1

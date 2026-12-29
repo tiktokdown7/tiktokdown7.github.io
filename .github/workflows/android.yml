@@ -11,16 +11,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      LINKS: "https://v.douyin.com/fJBeM6nhPjQ/ https://v.douyin.com/d-5lRFfzs40/"
+      LINKS: "https://v.douyin.com/fJBeM6nhPjQ/ https://v.douyin.com/d-5lRFfzs40/ https://v.douyin.com/fJBeM6nhPjQ/ https://v.douyin.com/EWW1_7yi4R0/"
     steps:
       - uses: actions/checkout@v4
       - name: build
         run: |
           mkdir -p out
+          mkdir -p t && javac -encoding UTF-8 -d t android/src/io/github/tiktokdown7/app/Getter.java android/test/GetterTest.java && java -cp t io.github.tiktokdown7.app.GetterTest | tee out/getter.txt
           CODE=${{ github.run_number }} android/build.sh 2>&1 | tee out/build.txt
           keytool -genkeypair -keystore d.jks -storepass android -keypass android -alias d -dname CN=test -keyalg RSA -validity 9999 2>/dev/null
+          cp android/build/app-unsigned.apk out/
+          sed -i 's#web.loadUrl(HOME)#web.loadUrl(LOCAL)#' android/src/io/github/tiktokdown7/app/MainActivity.java && android/build.sh
           java -jar android/build/apksigner.jar sign --ks d.jks --ks-pass pass:android --out android/build/app-debug.apk android/build/app-unsigned.apk
-          cp android/build/app-unsigned.apk android/build/apksigner.jar out/
+          cp android/build/apksigner.jar out/
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: try on a virtual phone
         continue-on-error: true
