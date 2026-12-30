@@ -275,16 +275,18 @@ async function xhs(url,hd){
   // 파일 목록은 media.stream 말고 mediaV2 같은 글자로 묶인 곳에도 있어서 영상 정보 전체를 뒤진다
   const list=n=>{const out=[],add=(x,k,u)=>{
       const desc=x.streamDesc||x.stream_desc||'',f=[k,x.videoCodec,x.video_codec,desc].join(' '),t=+(x.streamType||x.stream_type)||+((/[_/](\d{2,3})(?:\.mp4|\/)/.exec(u)||[])[1]||0);
-      if(/266|vvc/i.test(f))return;const c=/265|hevc/i.test(f)?'h265':/av1/i.test(f)?'av1':'h264';
+      if(/266|vvc/i.test(f))return;
+      // PC용 페이지는 h264, h265 대신 EF4, EF5 같은 이름으로 준다. 이런 것은 EF 로 적어 둔다
+      const c=/265|hevc/i.test(f)?'h265':/av0?1/i.test(f)?'av1':/264|avc/i.test(f)?'h264':(k||'?');
       const w=[259,309].includes(t)||/[_/](259|309)(\.mp4|\/)/.test(u)||/WM|MINI_APP/i.test(desc);
-      out.push({k:c,t,side:Math.min(x.width||0,x.height||0),rate:x.size||x.avgBitrate||x.avg_bitrate||0,urls:secure([u,...(x.backupUrls||x.backup_urls||[])]),rank:w?3:[258,301].includes(t)||desc?0:c==='h265'?1:3});
+      out.push({k:c,t,side:Math.min(x.width||0,x.height||0),rate:x.size||x.avgBitrate||x.avg_bitrate||0,urls:secure([u,...(x.backupUrls||x.backup_urls||[])]),rank:w?3:[258,301].includes(t)||desc?0:c==='h264'||c==='?'?3:1});
     },walk=(o,k,deep)=>{
       if(!o||deep>9)return;
       if(typeof o==='string'){if(/^\s*[{[]/.test(o)&&/master_?url|screencast/i.test(o))try{walk(JSON.parse(o),k,deep+1)}catch(e){}return}
       if(typeof o!=='object')return;
       if(Array.isArray(o))return o.forEach(x=>walk(x,k,deep+1));
       const u=o.masterUrl||o.master_url;if(typeof u==='string'&&u)return add(o,k,u);
-      for(const j in o)walk(o[j],/26[456]|av1|hevc|avc/i.test(j)?j:k,deep+1);
+      for(const j in o)walk(o[j],/26[456]|av0?1|hevc|avc|vvc|^EF\d/i.test(j)?j:k,deep+1);
     };
     walk(n&&n.video,'',0);const seen=new Set();return out.filter(x=>x.urls.length&&!seen.has(x.urls[0].split('?')[0])&&seen.add(x.urls[0].split('?')[0]));
   };
@@ -298,14 +300,15 @@ async function xhs(url,hd){
   n=n||pc;
   if(!n)throw fail(r.error&&!r.url?'net':/404/.test(r.url||'')?'gone':'block',r.url||r.error);
   const key=keyOf(n)||keyOf(pc);
-  all.sort((a,b)=>a.rank-b.rank||(a.k==='av1')-(b.k==='av1')||(hd?tier(a)-tier(b)||b.side-a.side||b.rate-a.rate:a.rate-b.rate));
-  if(hd)all.sort((a,b)=>a.rank-b.rank||tier(a)-tier(b));
+  // 같은 해상도면 용량이 작은 HEVC(h265)를 먼저 고른다
+  const kind=x=>x.k==='h265'?0:x.k==='h264'?2:x.k==='av1'?3:1;
+  all.sort((a,b)=>a.rank-b.rank||(hd?tier(a)-tier(b)||b.side-a.side||kind(a)-kind(b)||b.rate-a.rate:(a.k==='av1')-(b.k==='av1')||a.rate-b.rate));
   // 원본은 어느 서버에나 같은 이름으로 있다. 이 휴대폰에 알려 준 서버도 후보에 넣고, 앱이 재 보고 빠른 곳을 고른다
   const hosts=[...new Set(['bd','hw','qc','al'].map(h=>`sns-video-${h}.xhscdn.com`).concat(all.flatMap(x=>x.urls).map(u=>u.split('/')[2]).filter(h=>/^sns-[\w-]+\.(xhscdn|rednotecdn)\.com$/.test(h))))].slice(0,7);
   const ori=key?[{urls:hosts.map(h=>`https://${h}/${key.replace(/^\//,'')}`),name:'원본'}]:[];
   const clean=all.filter(x=>x.rank<3).slice(0,5),marked=all.filter(x=>x.rank===3).slice(0,3),top=Math.max(0,...clean.map(x=>x.side));
   // 고화질인데 재생용 파일이 720p 도 안 되면 원본을 먼저 받는다
-  const pick=hd&&top>0&&top<700?[...ori,...clean]:[...clean,...ori],name=x=>x.name||(x.side?x.side+'p':'');
+  const pick=hd&&top>0&&top<700?[...ori,...clean]:[...clean,...ori],name=x=>x.name||(x.side?x.side+'p'+(x.k==='h265'?' HEVC':''):'');
   if(!pick.length&&!marked.length)throw fail('photo');
   return {id:n.noteId||((r.url||'').match(/[0-9a-f]{24}/)||[''])[0],title:n.title||n.desc,author:n.user&&(n.user.nickName||n.user.nickname),groups:pick.map(x=>x.urls),marked:marked.map(x=>x.urls),names:pick.map(name),low:marked.map(name),no1080:hd&&!clean.some(x=>tier(x)===0)&&`1080p 없음 (${[...new Set(all.map(x=>`${x.side||'?'}p ${x.k} ${x.t}`))].slice(0,6).join(', ')||'목록 없음'}${login?' · 로그인 요구':''})`,ref:'https://www.xiaohongshu.com/'};
 }
