@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
-    File[] old = getCacheDir().listFiles((d, n) -> n.startsWith("video")); if (old != null) for (File f : old) f.delete();
+    File[] old = getCacheDir().listFiles((d, n) -> n.startsWith("video") || n.startsWith("small")); if (old != null) for (File f : old) f.delete();
     web = new Page();
     web.setBackgroundColor(0xff0d0d10);
     WebSettings s = web.getSettings();

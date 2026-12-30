@@ -21,7 +21,7 @@ final class Shrink {
     try {
       try { new Shrink(in, out, stop, show).go("video/hevc"); return "hevc"; }
       catch (InterruptedException e) { throw e; }
-      catch (NoCodec e) { new Shrink(in, out, stop, show).go("video/avc"); return "avc"; }
+      catch (NoCodec e) { android.util.Log.w("Shrink", "hevc", e); new Shrink(in, out, stop, show).go("video/avc"); return "avc"; }
     } finally { TURN.release(); }
   }
   static final class NoCodec extends Exception { NoCodec(Throwable e) { super(e); } }

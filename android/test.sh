@@ -44,5 +44,6 @@ for k in 1 2 3 4; do D=$(tapon "Don.t allow"); [ -n "$D" ] && break; sleep 1; do
 { echo "off $(adb shell date +%T)"; adb shell "ls /sdcard/Movies/*/ | wc -l"; sleep 60; echo "after a minute off $(adb shell dumpsys power | grep -m1 mWakefulness=)"; adb shell "ls -la /sdcard/Movies/*/"; } >> $O/log.txt 2>&1
 adb shell input keyevent WAKEUP; adb shell wm dismiss-keyguard; adb shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $A/.MainActivity >/dev/null 2>&1; sleep 4; adb exec-out screencap -p > $O/7.png
 adb shell dumpsys activity services $A | grep -E "isForeground" >> $O/log.txt
+adb logcat -d | grep -E "SELFTEST shrink|W Shrink|hevc.*(max|support|E )" | tail -30 >> $O/shrink.txt; adb shell "run-as $A ls cache" | grep -E "video|small" >> $O/shrink.txt
 { echo "== files"; adb shell "ls -la /sdcard/Movies/*/"; echo "== mediastore"; adb shell content query --uri content://media/external/video/media --projection _display_name:_size:duration:width:height:is_pending; echo "== crashes"; adb logcat -d | grep -E "AndroidRuntime|SELFTEST|chromium.*(Error|error)|$A" | tail -120; } >> $O/log.txt 2>&1
 exit 0
