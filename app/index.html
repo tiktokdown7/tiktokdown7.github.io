@@ -238,9 +238,9 @@ function xhsNote(html){
   if(m&&(m.video||m.imageList))return m;
   return Object.values((s.note&&s.note.noteDetailMap)||{}).map(x=>x&&x.note).find(n=>n&&(n.video||(n.imageList||[]).length))||null;
 }
-async function xhs(url,hd){
+async function xhs(url,hd,note=()=>{}){
   let r=await http(url),n=xhsNote(r.body);
-  if(!n){const p=await openPage(url);n=xhsNote(p.body);if(n||p.url)r=p}
+  if(!n){note('페이지 여는 중');const p=await openPage(url);n=xhsNote(p.body);if(n||p.url)r=p}
   if(!n)throw fail(r.error&&!r.url?'net':/404/.test(r.url||'')?'gone':'block',r.url||r.error);
   const keyOf=n=>{
     const v=n&&n.video||{};let k=v.consumer&&v.consumer.originVideoKey;
@@ -250,13 +250,16 @@ async function xhs(url,hd){
   const isPhoto=n.type==='normal'&&!n.video;
   let key=keyOf(n);
   // 휴대폰용 페이지에 원본 정보가 없으면 PC용 페이지에서 한 번 더 찾는다
-  if(!key&&!isPhoto&&V>2)try{const p=await openPage(r.url||url,true);key=keyOf(xhsNote(p.body))}catch(e){}
+  let pc=null;
+  if((!key||hd==='test')&&!isPhoto&&V>2)try{note('PC용 페이지 읽는 중');const p=await openPage(r.url||url,true);pc=xhsNote(p.body);key=key||keyOf(pc)}catch(e){}
   /* 샤오홍슈는 같은 영상을 로고와 작성자 이름이 찍힌 공유용 파일로도 준다. 형식 번호 259, 309 가 공유용이다.
      원본 -> 로고 없는 변환본 -> 확실하지 않은 h265 순으로 받고, 로고가 찍힌 것은 다른 게 전혀 없을 때만 받는다 */
   const st=(n.video&&n.video.media&&n.video.media.stream)||{};
+  // 속도 검사 때는 PC용 페이지에만 있는 파일도 함께 본다
+  if(hd==='test'&&pc){const q=(pc.video&&pc.video.media&&pc.video.media.stream)||{};for(const k of['h264','h265'])for(const x of q[k]||[])if(!(st[k]||[]).some(y=>y.masterUrl===x.masterUrl))(st[k]=st[k]||[]).push({...x,pc:1})}
   const all=[...(st.h265||[]).map(x=>({...x,v5:1})),...(st.h264||[])].map(x=>{
     const t=+x.streamType||+((/[_/](\d{2,3})(?:\.mp4|\/)/.exec(x.masterUrl||'')||[])[1]||0),w=[259,309].includes(t)||/[_/](259|309)(\.mp4|\/)/.test(x.masterUrl||'')||/(^|_)WM(_|$)/i.test(x.streamDesc||'');
-    return {info:`${x.v5?'h265':'h264'} ${x.height||'?'}p ${x.size?mb(x.size):''} ${t||''}`,rate:x.avgBitrate||x.size||0,urls:secure([x.masterUrl,...(x.backupUrls||[])]),rank:w?3:[258,301].includes(t)?0:x.v5?1:3};
+    return {info:`${x.pc?'PC ':''}${x.v5?'h265':'h264'} ${x.height||'?'}p ${x.size?mb(x.size):''} ${t||''} ${x.streamDesc||''} ${x.qualityType||''}`,rate:x.avgBitrate||x.size||0,urls:secure([x.masterUrl,...(x.backupUrls||[])]),rank:w?3:[258,301].includes(t)?0:x.v5?1:3};
   }).filter(x=>x.urls.length).sort((a,b)=>a.rank-b.rank||(hd?b.rate-a.rate:a.rate-b.rate));
   // 원본은 어느 서버에나 같은 이름으로 있다. 이 휴대폰에 알려 준 서버도 후보에 넣고, 앱이 재 보고 빠른 곳을 고른다
   const hosts=[...new Set(['bd','hw','qc','al'].map(h=>`sns-video-${h}.xhscdn.com`).concat(all.flatMap(x=>x.urls).map(u=>u.split('/')[2]).filter(h=>/^sns-[\w-]+\.(xhscdn|rednotecdn)\.com$/.test(h))))].slice(0,7);
@@ -394,13 +397,19 @@ $('#speed').onclick=async()=>{
   const say=t=>{text+=t+'\n';out.textContent=text;const b=d.querySelector('.body');b.scrollTop=b.scrollHeight};
   cp.onclick=()=>N.copy(text);x.onclick=()=>d.close();d.onclose=()=>{off=true;d.remove();N.keepOn(false)};document.body.append(d);d.showModal();N.keepOn(true);
   try{
-    say(link);const v=await xhs(link,true),name=u=>u.split('/')[2].replace(/\.xhscdn\.com$/,'').replace(/^sns-/,''),list=[];
-    list.push(['인터넷 기준 (Cloudflare)','https://speed.cloudflare.com/__down?bytes=40000000',1,'']);
-    for(const u of v.ori[0]||[])list.push(['원본 '+name(u)+' 1줄',u,1,v.ref]);
-    if(v.ori[0]){list.push(['원본 '+name(v.ori[0][0])+' 6줄',v.ori[0][0],6,v.ref]);list.push(['원본 '+name(v.ori[0][0])+' 1줄 (출처 표시 없이)',v.ori[0][0],1,''])}
-    else say('원본 정보 없음');
-    for(const a of v.all.slice(0,5))for(const u of a.urls.slice(0,2))list.push([`변환 ${a.info} ${name(u)} 1줄`,u,1,v.ref]);
-    for(const [n,u,l,ref] of list.slice(0,18)){if(off)return;const t=await trial(u,l,ref);if(off)return;say(`${n}\n  → ${t}`)}
+    say(link);const h2=d.querySelector('h2'),t0=Date.now();let doing='영상 정보 찾는 중';
+    const show=()=>{h2.textContent=`속도 검사 · ${doing} (${Math.round((Date.now()-t0)/1000)}초)`};show();const clock=setInterval(()=>{if(off||!doing)return clearInterval(clock);show()},500);
+    const within=(p,ms,v)=>Promise.race([p,sleep(ms).then(()=>v)]);
+    try{
+      const v=await within(xhs(link,'test',t=>{doing=t}),45000,null);if(!v)throw new Error('영상 정보를 45초 안에 찾지 못했어요');
+      const name=u=>u.split('/')[2].replace(/\.xhscdn\.com$/,'').replace(/^sns-/,''),list=[];
+      list.push(['인터넷 기준 (Cloudflare)','https://speed.cloudflare.com/__down?bytes=40000000',1,'']);
+      for(const a of v.all.slice(0,5))for(const u of a.urls.slice(0,2))list.push([`변환 ${a.info} ${name(u)} 1줄`,u,1,v.ref]);
+      if(v.all[0])list.push([`변환 ${v.all[0].info} 6줄`,v.all[0].urls[0],6,v.ref]);
+      for(const u of(v.ori[0]||[]).slice(0,5))list.push(['원본 '+name(u)+' 1줄',u,1,v.ref]);
+      if(v.ori[0])list.push(['원본 '+name(v.ori[0][0])+' 6줄',v.ori[0][0],6,v.ref]);else say('원본 정보 없음');
+      for(const [i,[n,u,l,ref]] of list.entries()){if(off)return;doing=`${i+1}/${list.length} 재는 중`;const t=await within(trial(u,l,ref),15000,'15초 안에 끝나지 않음');if(off)return;say(`${n}\n  → ${t}`)}
+    }finally{doing='';if(!off)h2.textContent='속도 검사'}
     say('검사가 끝났어요. 이 화면을 캡처하거나 복사해서 보내 주세요.');
   }catch(e){say('검사하지 못했어요: '+e.message.slice(0,200))}
 };
