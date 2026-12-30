@@ -84,7 +84,7 @@ const V=N.version();$('#upd').hidden=V>9;$('#exit').hidden=V<4;
 /* 버전과 업데이트 내역. 같은 날 고친 것은 한 버전으로 묶고, 날짜가 바뀌면 번호를 1 올려 LOG 맨 위에 추가한다.
    날짜는 그 버전을 마지막으로 고친 날(한국 시각) 하나만 적는다. VER 는 설치 파일 번호 -> 그 파일이 나온 버전 */
 const VER={1:'1.1',2:'1.2',3:'1.2',4:'1.2',5:'1.2',6:'1.3',7:'1.3',8:'1.3',9:'1.3',10:'1.3'},LOG=[
-  ['1.3','12월 30일',['다른 앱을 쓰거나 화면을 꺼도 계속 받기','받는 동안 알림창에 전체 용량 기준으로 진행 상황 표시','받는 속도와 남은 시간, 걸린 시간 표시','받는 영상의 해상도 표시, 다 받으면 막대가 녹색으로 바뀜','샤오홍슈 고화질은 로고 없는 1080p로 받기, 막혀 있으면 원본을 1080p로 줄여 저장','느린 서버에 걸리면 빠른 서버로 옮겨 받기','버전과 업데이트 내역 보기']],
+  ['1.3','12월 30일',['다른 앱을 쓰거나 화면을 꺼도 계속 받기','받는 동안 알림창에 전체 용량 기준으로 진행 상황 표시','받는 속도와 남은 시간, 걸린 시간 표시','받는 영상의 화질 표시, 다 받으면 막대가 녹색으로 바뀜','샤오홍슈 고화질은 로고 없는 1080p로 받기, 막혀 있으면 원본을 1080p로 줄여 저장','느린 서버에 걸리면 빠른 서버로 옮겨 받기','버전과 업데이트 내역 보기']],
   ['1.2','12월 29일',['샤오홍슈는 로고 없는 원본부터 받기','틱톡 영상 대신 로고 화면이 저장되던 문제 수정','주소 뒤에 다른 글자가 붙어도 인식','주소 전체 표시, 복사 버튼 추가','앱 화면이 자동으로 최신으로 바뀜','종료 버튼 추가, 마지막에 입력한 주소 기억','일시정지, 이어받기, 영상별 중지','실패하면 자동으로 다시 시도','중복된 주소를 "몇 번과 중복됨"으로 표시']],
   ['1.1','12월 27일',['첫 버전: 틱톡, 도우인, 샤오홍슈 영상을 한 번에 받아 갤러리에 저장']]
 ];
@@ -118,8 +118,8 @@ const plain=u=>u.replace(/^http:/,'https:').replace(/[?#].*$/,m=>/xiaohongshu|re
 function count(){const l=parse(),n=new Set(l.map(plain)).size;$('#count').textContent=`링크 ${l.length}개`+(n<l.length?` (중복 ${l.length-n}개)`:'');store('urls',ta.value);if(V>3)N.keep(ta.value)}
 
 /* 틱톡 */
-// 영상 주소마다 가로x세로. 사이트가 알려 준 것을 적어 두고, 모르면 영상 앞부분만 열어서 알아낸다
-const DIM=new Map(),dim=(l,w,h)=>{if(w>0&&h>0)for(const u of l||[])if(!DIM.has(u))DIM.set(u,w+'x'+h);return l};
+// 영상 주소마다 화질(짧은 변, 예: p1080). 사이트가 알려 준 것을 적어 두고, 모르면 영상 앞부분만 열어서 알아낸다
+const DIM=new Map(),dim=(l,w,h)=>{if(w>0&&h>0)for(const u of l||[])if(!DIM.has(u))DIM.set(u,'p'+Math.min(w,h));return l};
 const peek=u=>new Promise(ok=>{
   if(DIM.has(u))return ok(DIM.get(u));
   const v=document.createElement('video'),end=()=>{clearTimeout(t);if(v.videoWidth)dim([u],v.videoWidth,v.videoHeight);v.onloadedmetadata=v.onerror=null;v.removeAttribute('src');v.load();ok(DIM.get(u)||'')},t=setTimeout(end,12000);
