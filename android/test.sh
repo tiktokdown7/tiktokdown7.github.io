@@ -31,7 +31,10 @@ adb shell input keyevent WAKEUP; adb shell wm dismiss-keyguard; sleep 1; adb she
 adb shell input swipe 500 1500 500 500; sleep 2; adb exec-out screencap -p > $O/3.png
 adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml $O/u.xml >/dev/null 2>&1
 adb pull /sdcard/Movies $O/movies >/dev/null 2>&1; (command -v ffprobe || sudo apt-get install -y -qq ffmpeg) >/dev/null 2>&1
-while read -r f <&3; do echo "$(basename "$f") $(stat -c %s "$f") $(ffprobe -v error -show_entries stream=codec_name,width,height -show_entries format=duration -of csv=p=0 "$f" 2>&1 | tr "\n" " ") decode:$(ffmpeg -nostdin -v error -i "$f" -f null - 2>&1 | wc -l)"; done 3< <(find $O/movies -name "*.mp4") > $O/videos.txt; rm -rf $O/movies
+while read -r f <&3; do echo "$(basename "$f") $(stat -c %s "$f") $(ffprobe -v error -show_entries stream=codec_name,width,height -show_entries format=duration -of csv=p=0 "$f" 2>&1 | tr "\n" " ") decode:$(ffmpeg -nostdin -v error -i "$f" -f null - 2>&1 | wc -l)"; done 3< <(find $O/movies -name "*.mp4") > $O/videos.txt
+# 줄인 영상이 원래 그림과 같은지(색, 방향) 견줘 본다
+for n in qhd turn; do f=$(find $O/movies -name "SHRINK_t_$n*.mp4" | head -1); [ -n "$f" ] && { ffprobe -v error -show_entries stream=codec_name,width,height,color_space,color_range,nb_frames,duration:stream_side_data=rotation -of csv=p=0 "$f"; ffmpeg -nostdin -v info -i "$f" -i app/t_$n.mp4 -lavfi "[1:v]scale=1080:1920[b];[0:v][b]psnr" -f null - 2>&1 | grep -o "PSNR.*"; ffmpeg -nostdin -v error -y -ss 4 -i "$f" -frames:v 1 -vf scale=360:-2 $O/s_$n.png; }; done > $O/shrink.txt 2>&1
+rm -rf $O/movies
 adb shell input swipe 500 500 500 1900; sleep 2; X=$(tapon "종료"); echo "exit: $X" >> $O/log.txt; [ -n "$X" ] && adb shell input tap $X; sleep 3
 echo "running after exit: [$(adb shell pidof $A)]" >> $O/log.txt; adb exec-out screencap -p > $O/4.png
 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $A/.MainActivity >/dev/null 2>&1; sleep 8; adb exec-out screencap -p > $O/5.png

@@ -21,6 +21,7 @@ jobs:
           CODE=${{ github.run_number }} android/build.sh 2>&1 | tee out/build.txt
           keytool -genkeypair -keystore d.jks -storepass android -keypass android -alias d -dname CN=test -keyalg RSA -validity 9999 2>/dev/null
           cp android/build/app-unsigned.apk out/
+          (command -v ffmpeg || (sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg)) >/dev/null 2>&1
           python3 android/test/prepare.py && android/build.sh
           java -jar android/build/apksigner.jar sign --ks d.jks --ks-pass pass:android --out android/build/app-debug.apk android/build/app-unsigned.apk
           cp android/build/apksigner.jar out/

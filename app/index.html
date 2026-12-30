@@ -56,7 +56,7 @@ dialog.log{width:min(420px,92vw);max-height:82vh;padding:0;overflow:hidden}dialo
   <header><div class="ttl"><h1>일괄 다운로드</h1><button id="ver" aria-haspopup="dialog" hidden></button></div><button id="exit" hidden>종료</button></header>
   <div id="noapp" hidden><p class="sub">이 화면은 안드로이드 앱에서만 작동해요. 틱톡, 도우인, 샤오홍슈 영상을 한꺼번에 받아 갤러리에 저장하는 앱이에요.</p><a class="get" href="/app.apk" download>안드로이드 앱 내려받기</a><p class="note">안드로이드 10 이상에서 쓸 수 있어요.</p></div>
   <div id="ui" hidden>
-    <div class="upd" id="upd" hidden>알림 막대와 샤오홍슈 1080p를 고친 새 설치 파일이 나왔어요. <a href="/app.apk">업데이트 받기</a></div>
+    <div class="upd" id="upd" hidden>샤오홍슈 원본을 1080p로 줄여 저장하는 새 설치 파일이 나왔어요. <a href="/app.apk">업데이트 받기</a></div>
     <div class="upd" id="fresh" hidden>화면이 새로 바뀌었어요. <button>지금 적용</button></div>
     <p class="sub">틱톡, 도우인, 샤오홍슈 주소를 섞어 붙여 넣으세요. 줄을 바꾸지 않아도 돼요.</p>
     <div class="card">
@@ -79,11 +79,11 @@ const RELAY='https://douyin-down7.vanillas2ky7.workers.dev';
 $(N?'#ui':'#noapp').hidden=false;
 if(N){
 /* 앱과 주고받기 */
-const V=N.version();$('#upd').hidden=V>8;$('#exit').hidden=V<4;
+const V=N.version();$('#upd').hidden=V>9;$('#exit').hidden=V<4;
 /* 버전과 업데이트 내역. 같은 날 고친 것은 한 버전으로 묶고, 날짜가 바뀌면 번호를 1 올려 LOG 맨 위에 추가한다.
    날짜는 그 버전을 마지막으로 고친 날(한국 시각) 하나만 적는다. VER 는 설치 파일 번호 -> 그 파일이 나온 버전 */
-const VER={1:'1.1',2:'1.2',3:'1.2',4:'1.2',5:'1.2',6:'1.3',7:'1.3',8:'1.3',9:'1.3'},LOG=[
-  ['1.3','12월 30일',['다른 앱을 쓰거나 화면을 꺼도 계속 받기','받는 동안 알림창에 전체 용량 기준으로 진행 상황 표시','받는 속도와 남은 시간, 걸린 시간 표시','다 받은 막대는 회색으로 표시','샤오홍슈 고화질은 로고 없는 1080p로 받기, 없으면 720p','느린 서버에 걸리면 빠른 서버로 옮겨 받기','버전과 업데이트 내역 보기']],
+const VER={1:'1.1',2:'1.2',3:'1.2',4:'1.2',5:'1.2',6:'1.3',7:'1.3',8:'1.3',9:'1.3',10:'1.3'},LOG=[
+  ['1.3','12월 30일',['다른 앱을 쓰거나 화면을 꺼도 계속 받기','받는 동안 알림창에 전체 용량 기준으로 진행 상황 표시','받는 속도와 남은 시간, 걸린 시간 표시','다 받은 막대는 회색으로 표시','샤오홍슈 고화질은 로고 없는 1080p로 받기, 막혀 있으면 원본을 1080p로 줄여 저장','느린 서버에 걸리면 빠른 서버로 옮겨 받기','버전과 업데이트 내역 보기']],
   ['1.2','12월 29일',['샤오홍슈는 로고 없는 원본부터 받기','틱톡 영상 대신 로고 화면이 저장되던 문제 수정','주소 뒤에 다른 글자가 붙어도 인식','주소 전체 표시, 복사 버튼 추가','앱 화면이 자동으로 최신으로 바뀜','종료 버튼 추가, 마지막에 입력한 주소 기억','일시정지, 이어받기, 영상별 중지','실패하면 자동으로 다시 시도','중복된 주소를 "몇 번과 중복됨"으로 표시']],
   ['1.1','12월 27일',['첫 버전: 틱톡, 도우인, 샤오홍슈 영상을 한 번에 받아 갤러리에 저장']]
 ];
@@ -97,7 +97,7 @@ $('#ver').onclick=()=>{
 };
 if(V>5)$('#bg').textContent='다른 앱을 쓰거나 화면을 꺼도 계속 받아요. 최근 앱 화면에서 앱을 밀어서 닫으면 멈춰요.';
 const wait={};let seq=0;
-window.__n=(id,v)=>{const w=wait[id];if(!w)return;if(w.step&&v.got!==undefined)return w.step(v);delete wait[id];w.ok(v)};
+window.__n=(id,v)=>{const w=wait[id];if(!w)return;if(w.step&&!v.done&&(v.got!==undefined||v.fit!==undefined))return w.step(v);delete wait[id];w.ok(v)};
 const call=(run,step)=>new Promise(ok=>{const id='c'+(++seq);wait[id]={ok,step};run(id)});
 const http=(url,{body='',ref='',stop=''}={})=>call(id=>N.http(id,url,body,ref,stop));
 const fail=(why,detail)=>Object.assign(new Error(detail||why),{why});
@@ -265,7 +265,7 @@ const watchNote=String(last=>{
 });
 const lanes=[0,0,0].map(()=>Promise.resolve());let lane=0;
 const openNote=(url,ua)=>{const i=lane++%lanes.length,r=lanes[i].then(()=>call(id=>N.page4(id,url,ua,20000,watchNote)));lanes[i]=r;return r.then(x=>x.value||{})};
-async function xhs(url,hd){
+async function xhs(url,hd,again){
   let r=await http(url),n=xhsNote(r.body),pc=null;
   if(!n&&V<8){const p=await openPage(url);n=xhsNote(p.body);if(n||p.url)r=p}
   const keyOf=n=>{
@@ -304,13 +304,15 @@ async function xhs(url,hd){
       const shut=Date.now()-(+store('wall')||0)<18e5;
       for(const [at,ua] of V>8&&!shut?[[url,PC],[long||url,OWN]]:[[long||url,OWN]]){
         if(!at||has())continue;
+        // 원본을 받아 줄일 수 있으면 720p 를 찾으려고 페이지를 더 열지 않는다. 원본이 실패해 다시 할 때만 연다
+        if(V>9&&hd&&!again&&ua===OWN&&(keyOf(n)||keyOf(pc)))continue;
         const p=await openNote(at,ua);tried.push(`${p.at||'응답 없음'}${p.login?' 로그인창':''}${p.note?' 열림':''}${p.keys?' '+p.keys:''}${p.err?' '+p.err.slice(0,40):''}`);
         if(p.login&&ua===PC&&!p.note)store('wall',Date.now());
         if(p.note){pc=p.note;more(pc);if(!n&&p.url)r=p}
       }
     }
     // 지켜보는 방법으로 못 읽었으면 예전 방법으로라도 720p 를 찾는다
-    if(!all.some(x=>x.rank<3)){const p=await openPage(r.url||url,true);pc=xhsNote(p.body)||pc;more(pc)}
+    if(!all.some(x=>x.rank<3)&&!(V>9&&hd&&!again&&(keyOf(n)||keyOf(pc)))){const p=await openPage(r.url||url,true);pc=xhsNote(p.body)||pc;more(pc)}
   }catch(e){}
   n=n||pc;
   if(!n)throw fail(r.error&&!r.url?'net':/404/.test(r.url||'')?'gone':'block',r.url||r.error);
@@ -322,10 +324,12 @@ async function xhs(url,hd){
   const hosts=[...new Set(['bd','hw','qc','al'].map(h=>`sns-video-${h}.xhscdn.com`).concat(all.flatMap(x=>x.urls).map(u=>u.split('/')[2]).filter(h=>/^sns-[\w-]+\.(xhscdn|rednotecdn)\.com$/.test(h))))].slice(0,7);
   const ori=key?[{urls:hosts.map(h=>`https://${h}/${key.replace(/^\//,'')}`),name:'원본'}]:[];
   const clean=all.filter(x=>x.rank<3).slice(0,5),marked=all.filter(x=>x.rank===3).slice(0,3),top=Math.max(0,...clean.map(x=>x.side));
-  // 고화질인데 재생용 파일이 720p 도 안 되면 원본을 먼저 받는다
-  const pick=hd&&top>0&&top<700?[...ori,...clean]:[...clean,...ori],name=x=>x.name||(x.side?x.side+'p'+(x.k==='h265'?' HEVC':''):'');
+  // 1080p 를 보여 주지 않으면 원본을 받아 휴대폰에서 1080p 로 줄인다. 올린 영상 자체가 1080p 가 안 되면 그럴 필요가 없다
+  const mv=(n.video&&n.video.media&&n.video.media.video)||{},own=Math.min(mv.width||0,mv.height||0),fit=V>9&&hd&&!!key&&!clean.some(x=>tier(x)===0)&&!(own&&own<1000);
+  // 줄이지 못하는 앱에서는 재생용 파일이 720p 도 안 될 때만 원본을 먼저 받는다
+  const pick=fit||hd&&top>0&&top<700?[...ori,...clean]:[...clean,...ori],name=x=>x.name||(x.side?x.side+'p'+(x.k==='h265'?' HEVC':''):'');
   if(!pick.length&&!marked.length)throw fail('photo');
-  return {id:n.noteId||((r.url||'').match(/[0-9a-f]{24}/)||[''])[0],title:n.title||n.desc,author:n.user&&(n.user.nickName||n.user.nickname),groups:pick.map(x=>x.urls),marked:marked.map(x=>x.urls),names:pick.map(name),low:marked.map(name),no1080:hd&&!clean.some(x=>tier(x)===0)&&`1080p 없음 (${[...new Set(all.map(x=>`${x.side||'?'}p ${x.k} ${x.t}`))].slice(0,6).join(', ')||'목록 없음'}${tried.map((t,i)=>` · ${i+1}) ${t}`).join('')})`,ref:'https://www.xiaohongshu.com/'};
+  return {id:n.noteId||((r.url||'').match(/[0-9a-f]{24}/)||[''])[0],title:n.title||n.desc,author:n.user&&(n.user.nickName||n.user.nickname),groups:pick.map(x=>x.urls),marked:marked.map(x=>x.urls),names:pick.map(name),fit:fit?0:-1,low:marked.map(name),no1080:hd&&!clean.some(x=>tier(x)===0)&&`1080p 없음 (${[...new Set(all.map(x=>`${x.side||'?'}p ${x.k} ${x.t}`))].slice(0,6).join(', ')||'목록 없음'}${tried.map((t,i)=>` · ${i+1}) ${t}`).join('')})`,ref:'https://www.xiaohongshu.com/'};
 }
 
 /* 진행 */
@@ -384,11 +388,11 @@ function tell(on){
     const mean=know.reduce((a,x)=>a+x.total,0)/know.length,all=l.reduce((a,x)=>a+(x.total||mean),0),got=l.reduce((a,x)=>a+(x.s==='ok'?(x.total||mean):x.got||0),0);
     most=Math.max(most,Math.min(99,Math.floor(got/all*100)));
   }
-  const v=speed();N.work2(on,most,`${l.length}개 중 ${l.filter(x=>x.s==='ok').length}개 저장됨`+(v?' · '+per(v)+eta(rest(),v):''));
+  const v=speed();N.work2(on,most,`${l.length}개 중 ${l.filter(x=>x.s==='ok').length}개 저장됨`+(v?' · '+per(v)+eta(rest(),v):live().some(x=>x.fit!==undefined)?' · 1080p로 줄이는 중':''));
 }
 let ran=0,since=0;   // 실제로 받은 시간만 센다. 일시정지한 동안은 빼고
 function show(x){x.drawn=Date.now();x.why=`${mb(x.got)} / ${mb(x.total)}`+((x.log||[]).length>1?' · '+per(pace(x))+eta(x.total-x.got,pace(x)):'');draw(x)}
-const took=(x,r)=>{const f=x.from,t=f&&Date.now()-f[0],n=f&&(r.size||0)-f[1];return t>300&&n>3e5?` · 평균 ${per(n/t*1000)}`:''};
+const took=(x,r)=>{const f=x.from,t=f&&(x.end||Date.now())-f[0],n=f&&(r.raw||r.size||0)-f[1];return t>300&&n>3e5?` · 평균 ${per(n/t*1000)}`:''};
 setInterval(()=>{const l=live().filter(x=>x.log&&x.log.length&&!x.halt);l.forEach(x=>{if(Date.now()-(x.drawn||0)>900)show(x)});if(live().length)sum()},1000);
 const set=(x,o)=>{Object.assign(x,o);draw(x);sum()};
 async function one(x){
@@ -396,21 +400,22 @@ async function one(x){
   x.force=false;set(x,{s:'run',halt:'',why:''});
   try{
     // 주소는 시간이 지나면 만료되므로 오래 멈췄다면 새로 찾는다
-    if(!x.d||Date.now()-x.at>6e5){x.d=await {tt:tiktok,dy:douyin,xhs}[s[1]](x.url,hd);x.at=Date.now()}
+    if(!x.d||Date.now()-x.at>6e5){x.d=await {tt:tiktok,dy:douyin,xhs}[s[1]](x.url,hd,x.tries);x.at=Date.now()}
     const d=x.d;x.title=(d.author?'@'+d.author+' · ':'')+(d.title||'(제목 없음)');
     const same=d.id&&items.find(y=>y!==x&&y.vid===s[1]+d.id&&y.s!=='dup'&&(y.s!=='bad'));
     if(same)return set(x,{s:'dup',why:`${same.i+1}번과 같은 영상이라 받지 않았어요`});
     x.vid=s[1]+d.id;
     if(!x.halt){
       draw(x);
-      const step=v=>{x.pct=v.got/v.total*100;x.got=v.got;x.total=v.total;const t=Date.now();if(!x.log.length)x.from=[t,v.got];x.log.push([t,v.got]);if(t-(x.drawn||0)>450)show(x)},n=fname(d,x.i,s);
-      const get=l=>{x.log=[];x.from=0;const g=JSON.stringify(l);return call(id=>V>2?N.download3(id,x.key,g,n,d.ref,d.cookie||'',d.ua||'',s[1]==='xhs'?6:4):V>1?N.download2(id,g,n,d.ref,d.cookie||'',d.ua||''):N.download(id,g,n,d.ref),step)};
+      const step=v=>{if(v.fit!==undefined){x.fit=v.fit;x.end=x.end||Date.now();x.log=[];x.pct=v.fit;x.why=`1080p로 줄이는 중 ${v.fit}%`;return draw(x)}x.pct=v.got/v.total*100;x.got=v.got;x.total=v.total;const t=Date.now();if(!x.log.length)x.from=[t,v.got];x.log.push([t,v.got]);if(t-(x.drawn||0)>450)show(x)},n=fname(d,x.i,s);
+      const get=l=>{x.log=[];x.from=x.end=0;x.fit=undefined;const g=JSON.stringify(l);return call(id=>V>9?N.download4(id,x.key,g,n,d.ref,d.cookie||'',d.ua||'',s[1]==='xhs'?6:4,!x.logo&&d.fit>=0?d.fit:-1):V>2?N.download3(id,x.key,g,n,d.ref,d.cookie||'',d.ua||'',s[1]==='xhs'?6:4):V>1?N.download2(id,g,n,d.ref,d.cookie||'',d.ua||''):N.download(id,g,n,d.ref),step)};
       // 로고 없는 파일을 모두 실패했을 때만 로고가 찍힌 파일을 받고, 그렇다고 알려 준다
       const spare=d.marked||[];let r=null;
       if(!x.logo&&d.groups.length)r=await get(d.groups);
+      if(r&&r.error&&d.fit>=0&&!x.tries){x.d=null;x.pct=0;throw fail('dl',r.error)}
       if((!r||r.error)&&spare.length&&!x.halt){x.logo=true;x.pct=0;r=await get(spare)}
       r=r||{stopped:true};
-      if(r.done)return set(x,{s:'ok',uri:r.uri,why:[((x.logo?d.low:d.names)||[])[r.group],x.logo?'로고 있음':''].filter(Boolean).map(t=>t+' · ').join('')+mb(r.size||0)+` · ${span((x.ms||0)+Date.now()-t0)} 걸림`+took(x,r)});
+      if(r.done)return set(x,{s:'ok',uri:r.uri,why:[r.codec!==undefined?(r.codec?'1080p'+(r.codec==='hevc'?' HEVC':''):r.side&&r.side<=1088?r.side+'p':'원본'):((x.logo?d.low:d.names)||[])[r.group],x.logo?'로고 있음':''].filter(Boolean).map(t=>t+' · ').join('')+mb(r.size||0)+` · ${span((x.ms||0)+Date.now()-t0)} 걸림`+took(x,r)});
       if(!r.stopped){x.d=null;x.pct=0;x.logo=false;throw fail('dl',r.error)}
     }
     set(x,{s:x.halt==='all'?'wait':'stop',halt:''});

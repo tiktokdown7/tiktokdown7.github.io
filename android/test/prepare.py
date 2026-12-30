@@ -21,3 +21,20 @@ if(i>60){clearInterval(tk);HOLD=false;sum();return console.log('SELFTEST tick en
 const h=await http(RELAY+'/'),p=i%4?'':(await call(id=>N.page3(id,'file:///android_asset/page.html',false,9000,'playAddr',false))).title;
 console.log('SELFTEST tick '+i+' '+document.visibilityState+' http='+(h.status||h.error)+' page='+p)},5000);
 /* 진행 */""")
+
+# 원본 줄이기: 시험 영상 네 개를 앱 안에 넣어 두고 차례로 줄여 갤러리에 저장한다
+import subprocess
+def make(name, size, *more, src='testsrc2'):
+    subprocess.run(['ffmpeg', '-y', '-v', 'error', '-f', 'lavfi', '-i', f'{src}=s={size}:r=30:d=8', '-f', 'lavfi', '-i', 'sine=440:d=8', '-c:v', 'libx264', '-preset', 'veryfast', '-b:v', '12M', '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-c:a', 'aac', *more, 'app/' + name], check=True)
+make('t_qhd.mp4', '1440x2560'); make('t_fhd.mp4', '1080x1920')
+make('t0.mp4', '2560x1440'); subprocess.run(['ffmpeg', '-y', '-v', 'error', '-display_rotation', '90', '-i', 'app/t0.mp4', '-c', 'copy', 'app/t_turn.mp4'], check=True)
+edit('android/build.sh', '../app/note.html build/assets/', '../app/note.html ../app/t_*.mp4 build/assets/')
+edit(J, '    @JavascriptInterface public void halt(', """    @JavascriptInterface public void shrinkTest(String id, String name, int stopAt) { pool.execute(() -> { try {
+      File f = new File(getCacheDir(), name); try (InputStream in = getAssets().open(name); OutputStream o = new FileOutputStream(f)) { in.transferTo(o); }
+      Getter t = new Getter(f, pool); long at = System.currentTimeMillis(); int[] top = {-1};
+      if (stopAt > 0) pool.execute(() -> { try { Thread.sleep(stopAt); } catch (InterruptedException e) { } t.stop = true; });
+      JSONObject r; try { r = small("none", t, "SHRINK_" + name); } catch (InterruptedException e) { r = obj("stopped", true); }
+      emit(id, r.put("ms", System.currentTimeMillis() - at).put("done", true)); } catch (Throwable e) { emit(id, obj("error", msg(e))); } }); }
+    @JavascriptInterface public void halt(""")
+edit('app/index.html', '/* 진행 */', """setTimeout(async()=>{if(parse().length>5)return;for(const [n,ms] of [['t_qhd.mp4',0],['t_turn.mp4',0],['t_fhd.mp4',0],['t_qhd.mp4',700]])console.log('SELFTEST shrink '+n+' '+ms+' '+JSON.stringify(await call(id=>N.shrinkTest(id,n,ms))))},4000);
+/* 진행 */""")

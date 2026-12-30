@@ -101,7 +101,7 @@ public class MainActivity extends Activity {
   }
 
   public class Bridge {
-    @JavascriptInterface public int version() { return 9; }
+    @JavascriptInterface public int version() { return 10; }
     /** 받는 동안 true. 다른 앱을 쓰거나 화면을 꺼도 계속 받게 한다. */
     @JavascriptInterface public void work(boolean on, int done, int total) { work2(on, total > 0 ? done * 100 / total : -1, total + "개 중 " + done + "개 저장됨"); }
     /** percent: 전체 용량 가운데 받은 비율(모르면 -1), text: 알림에 적을 말 */
@@ -133,12 +133,14 @@ public class MainActivity extends Activity {
     @JavascriptInterface public void download(String id, String groups, String name, String referer) { download2(id, groups, name, referer, "", ""); }
     @JavascriptInterface public void download2(String id, String groups, String name, String referer, String cookie, String ua) { download3(id, id, groups, name, referer, cookie, ua, 4); }
     /** 같은 key 로 다시 부르면 받던 곳부터 잇는다. */
-    @JavascriptInterface public void download3(String id, String key, String groups, String name, String referer, String cookie, String ua, int lines) {
+    @JavascriptInterface public void download3(String id, String key, String groups, String name, String referer, String cookie, String ua, int lines) { download4(id, key, groups, name, referer, cookie, ua, lines, -1); }
+    /** shrink: 이 번째 묶음(샤오홍슈 원본)을 받았으면 1080p 로 줄여서 저장한다. 없으면 -1 */
+    @JavascriptInterface public void download4(String id, String key, String groups, String name, String referer, String cookie, String ua, int lines, int shrink) {
       try {
         Getter g = tasks.get(key);
         if (g == null) tasks.put(key, g = new Getter(File.createTempFile("video", ".mp4", getCacheDir()), pool));
         g.stop = false; final Getter t = g;
-        pool.execute(() -> { try { emit(id, save(id, key, t, new JSONArray(groups), name, referer, cookie, ua, lines)); } catch (Throwable e) { emit(id, obj("error", msg(e))); } });
+        pool.execute(() -> { try { emit(id, save(id, key, t, new JSONArray(groups), name, referer, cookie, ua, lines, shrink)); } catch (Throwable e) { emit(id, obj("error", msg(e))); } });
       } catch (IOException e) { emit(id, obj("error", msg(e))); }
     }
     @JavascriptInterface public void halt(String key) { Getter g = tasks.get(key); if (g != null) { g.stop = true; pool.execute(g::halt); } }
@@ -233,7 +235,7 @@ public class MainActivity extends Activity {
     } }, 700);
   }
 
-  JSONObject save(String id, String key, Getter t, JSONArray groups, String name, String referer, String cookie, String ua, int lines) throws Exception {
+  JSONObject save(String id, String key, Getter t, JSONArray groups, String name, String referer, String cookie, String ua, int lines, int shrink) throws Exception {
     String err = "no url";
     for (; t.group < groups.length(); t.group++) {
       JSONArray a = groups.getJSONArray(t.group); String[] urls = new String[a.length()];
@@ -246,7 +248,7 @@ public class MainActivity extends Activity {
           if (!cookie.isEmpty() && new URL(u).getHost().endsWith(".tiktok.com")) { c.setRequestProperty("Cookie", cookie); if (!ua.isEmpty()) c.setRequestProperty("User-Agent", ua); }
           return c;
         }, (n, total) -> { if (total > 0) emit(id, obj("got", n, "total", total)); });
-        JSONObject r = publish(t.file, name).put("via", t.via()).put("group", t.group);
+        JSONObject r = (t.group == shrink ? small(id, t, name) : publish(t.file, name)).put("via", t.via()).put("group", t.group).put("raw", t.file.length());
         tasks.remove(key, t); t.file.delete(); return r;
       } catch (Exception e) {
         if (t.stop) return obj("stopped", true);
@@ -255,6 +257,18 @@ public class MainActivity extends Activity {
     }
     tasks.remove(key, t); t.file.delete();
     return obj("error", err);
+  }
+  /** 원본을 1080p 로 줄여 저장한다. 줄이지 못하면 이미 받은 원본을 그대로 저장한다. */
+  JSONObject small(String id, Getter t, String name) throws Exception {
+    File out = File.createTempFile("small", ".mp4", getCacheDir()); String how = null, why = "";
+    try {
+      try { how = Shrink.run(t.file, out, () -> t.stop, p -> emit(id, obj("fit", p))); }
+      catch (InterruptedException e) { throw e; }
+      catch (Exception e) { why = msg(e); android.util.Log.w("Shrink", e); }
+      if (t.stop) throw new InterruptedException();
+      File f = how == null ? t.file : out;
+      return publish(f, name).put("codec", how == null ? "" : how).put("side", Shrink.side(f)).put("why", why);
+    } finally { out.delete(); }
   }
   JSONObject publish(File f, String name) throws Exception {
     byte[] h = new byte[12];
