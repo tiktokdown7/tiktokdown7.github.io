@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
+<meta name="referrer" content="no-referrer">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>일괄 다운로드 앱</title>
@@ -32,7 +33,7 @@ button:disabled{opacity:.5}.go{background:var(--pink);border-color:var(--pink);c
 .upd button{min-height:36px;margin-left:6px}
 .upd{border:1px solid var(--pink);border-radius:14px;padding:12px 14px;margin:0 0 14px;font-size:15px}.u{padding:4px 0;font-size:13px;color:var(--mute)}
 .tag{display:inline-block;margin-right:6px;padding:0 7px;border-radius:6px;font-size:12px;line-height:20px;color:#fff;background:#3a3a44}.tag.dy{background:#1b66d6}.tag.xhs{background:#d3203a}
-.bar{height:4px;background:var(--line);border-radius:4px;margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--pink)}.bar.done i{background:#6b6b76}
+.bar{height:4px;background:var(--line);border-radius:4px;margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--pink)}.bar.done i{background:var(--ok)}
 .st{font-size:13px;font-weight:700;text-align:right}.why{font-size:13px;color:var(--bad)}.why:empty{display:none}
 .st button{min-height:40px;padding:0 12px;font-size:14px}.play{color:var(--ok);border-color:var(--ok)}.rt{background:var(--pink);border-color:var(--pink);color:#fff}
 .note{font-size:13px;color:var(--mute);margin-top:20px}a{color:var(--pink)}
@@ -48,7 +49,7 @@ button:disabled{opacity:.5}.go{background:var(--pink);border-color:var(--pink);c
 dialog.log{width:min(420px,92vw);max-height:82vh;padding:0;overflow:hidden}dialog.log[open]{display:flex;flex-direction:column}
 .log h2{font-size:18px;margin:0;padding:18px 20px 12px}.log .body{display:block;overflow-y:auto;padding:0 20px 4px;overscroll-behavior:contain}.log h3{font-size:15px;margin:0 0 2px}.log h3 span{font-weight:400;font-size:13px;color:var(--mute);margin-left:6px}
 .log ul{margin:0 0 16px;padding-left:18px;font-size:14px;color:#d5d5dc;word-break:keep-all}.log>button{flex:none;margin:12px 20px 18px}
-.item .why.info{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .why.line{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 </style>
 </head>
 <body>
@@ -83,7 +84,7 @@ const V=N.version();$('#upd').hidden=V>9;$('#exit').hidden=V<4;
 /* 버전과 업데이트 내역. 같은 날 고친 것은 한 버전으로 묶고, 날짜가 바뀌면 번호를 1 올려 LOG 맨 위에 추가한다.
    날짜는 그 버전을 마지막으로 고친 날(한국 시각) 하나만 적는다. VER 는 설치 파일 번호 -> 그 파일이 나온 버전 */
 const VER={1:'1.1',2:'1.2',3:'1.2',4:'1.2',5:'1.2',6:'1.3',7:'1.3',8:'1.3',9:'1.3',10:'1.3'},LOG=[
-  ['1.3','12월 30일',['다른 앱을 쓰거나 화면을 꺼도 계속 받기','받는 동안 알림창에 전체 용량 기준으로 진행 상황 표시','받는 속도와 남은 시간, 걸린 시간 표시','다 받은 막대는 회색으로 표시','샤오홍슈 고화질은 로고 없는 1080p로 받기, 막혀 있으면 원본을 1080p로 줄여 저장','느린 서버에 걸리면 빠른 서버로 옮겨 받기','버전과 업데이트 내역 보기']],
+  ['1.3','12월 30일',['다른 앱을 쓰거나 화면을 꺼도 계속 받기','받는 동안 알림창에 전체 용량 기준으로 진행 상황 표시','받는 속도와 남은 시간, 걸린 시간 표시','받는 영상의 해상도 표시, 다 받으면 막대가 녹색으로 바뀜','샤오홍슈 고화질은 로고 없는 1080p로 받기, 막혀 있으면 원본을 1080p로 줄여 저장','느린 서버에 걸리면 빠른 서버로 옮겨 받기','버전과 업데이트 내역 보기']],
   ['1.2','12월 29일',['샤오홍슈는 로고 없는 원본부터 받기','틱톡 영상 대신 로고 화면이 저장되던 문제 수정','주소 뒤에 다른 글자가 붙어도 인식','주소 전체 표시, 복사 버튼 추가','앱 화면이 자동으로 최신으로 바뀜','종료 버튼 추가, 마지막에 입력한 주소 기억','일시정지, 이어받기, 영상별 중지','실패하면 자동으로 다시 시도','중복된 주소를 "몇 번과 중복됨"으로 표시']],
   ['1.1','12월 27일',['첫 버전: 틱톡, 도우인, 샤오홍슈 영상을 한 번에 받아 갤러리에 저장']]
 ];
@@ -117,6 +118,13 @@ const plain=u=>u.replace(/^http:/,'https:').replace(/[?#].*$/,m=>/xiaohongshu|re
 function count(){const l=parse(),n=new Set(l.map(plain)).size;$('#count').textContent=`링크 ${l.length}개`+(n<l.length?` (중복 ${l.length-n}개)`:'');store('urls',ta.value);if(V>3)N.keep(ta.value)}
 
 /* 틱톡 */
+// 영상 주소마다 가로x세로. 사이트가 알려 준 것을 적어 두고, 모르면 영상 앞부분만 열어서 알아낸다
+const DIM=new Map(),dim=(l,w,h)=>{if(w>0&&h>0)for(const u of l||[])if(!DIM.has(u))DIM.set(u,w+'x'+h);return l};
+const peek=u=>new Promise(ok=>{
+  if(DIM.has(u))return ok(DIM.get(u));
+  const v=document.createElement('video'),end=()=>{clearTimeout(t);if(v.videoWidth)dim([u],v.videoWidth,v.videoHeight);v.onloadedmetadata=v.onerror=null;v.removeAttribute('src');v.load();ok(DIM.get(u)||'')},t=setTimeout(end,12000);
+  v.preload='metadata';v.muted=true;v.onloadedmetadata=v.onerror=end;v.src=u;
+});
 let next=0;
 async function slot(){const n=Date.now(),w=Math.max(0,next-n);next=Math.max(n,next)+1100;if(w)await sleep(w)}
 async function tikwm(url,hd){
@@ -190,7 +198,7 @@ async function ttPage(url,want,hd,desktop){
   if(it&&String(it.id)!==want.id)it=null;   // 추천 영상 등 다른 영상이면 버린다
   if(it&&it.imagePost)throw fail('photo');
   const v=(it&&it.video)||{},src=a=>a&&(typeof a==='string'?a:a.src);
-  const rates=[...(v.bitrateInfo||[])].sort((a,b)=>(b.Bitrate||0)-(a.Bitrate||0)).map(b=>b.PlayAddr&&b.PlayAddr.UrlList);
+  const rates=[...(v.bitrateInfo||[])].sort((a,b)=>(b.Bitrate||0)-(a.Bitrate||0)).map(b=>b.PlayAddr&&dim(secure(b.PlayAddr.UrlList),b.PlayAddr.Width,b.PlayAddr.Height));
   const one=[[src(v.playAddr)]];
   const groups=(hd?[...rates,...one]:[...one,...rates]).map(secure).filter(g=>g.length).slice(0,6);
   if(!groups.length){
@@ -205,7 +213,7 @@ async function ttPage(url,want,hd,desktop){
 const secure=l=>[...new Set((l||[]).filter(Boolean).map(s=>s.replace('/playwm/','/play/').replace(/^http:/,'https:')))];
 function dyShape(id,it,hd){
   if((it.images||[]).length)throw fail('photo');
-  const v=it.video||{},rates=(v.bit_rate||[]).filter(b=>!b.is_h265&&!b.is_bytevc1&&(b.format||'mp4')==='mp4').sort((a,b)=>(b.bit_rate||0)-(a.bit_rate||0)).map(b=>b.play_addr&&b.play_addr.url_list);
+  const v=it.video||{},rates=(v.bit_rate||[]).filter(b=>!b.is_h265&&!b.is_bytevc1&&(b.format||'mp4')==='mp4').sort((a,b)=>(b.bit_rate||0)-(a.bit_rate||0)).map(b=>b.play_addr&&dim(secure(b.play_addr.url_list),b.play_addr.width,b.play_addr.height));
   const base=[v.play_addr_h264&&v.play_addr_h264.url_list,v.play_addr&&v.play_addr.url_list];
   const groups=(hd?[...rates,...base]:[...base,...rates.reverse()]).map(secure).filter(g=>g.length).slice(0,5);
   if(!groups.length)throw fail('block');
@@ -283,7 +291,7 @@ async function xhs(url,hd,again){
       // PC용 페이지는 h264, h265 대신 EF4, EF5 같은 이름으로 준다. 이런 것은 EF 로 적어 둔다
       const c=/265|hevc/i.test(f)?'h265':/av0?1/i.test(f)?'av1':/264|avc/i.test(f)?'h264':(k||'?');
       const w=[259,309].includes(t)||/[_/](259|309)(\.mp4|\/)/.test(u)||/WM|MINI_APP/i.test(desc);
-      out.push({k:c,t,side:Math.min(x.width||0,x.height||0),rate:x.size||x.avgBitrate||x.avg_bitrate||0,urls:secure([u,...(x.backupUrls||x.backup_urls||[])]),rank:w?3:[258,301].includes(t)||desc?0:c==='h264'||c==='?'?3:1});
+      out.push({k:c,t,side:Math.min(x.width||0,x.height||0),rate:x.size||x.avgBitrate||x.avg_bitrate||0,urls:dim(secure([u,...(x.backupUrls||x.backup_urls||[])]),x.width,x.height),rank:w?3:[258,301].includes(t)||desc?0:c==='h264'||c==='?'?3:1});
     },walk=(o,k,deep)=>{
       if(!o||deep>9)return;
       if(typeof o==='string'){if(/^\s*[{[]/.test(o)&&/master_?url|screencast/i.test(o))try{walk(JSON.parse(o),k,deep+1)}catch(e){}return}
@@ -348,10 +356,10 @@ function draw(x){
   li.classList.toggle('dup',x.s==='dup');
   f('.t').textContent=x.title||{dup:'중복된 주소',bad:'실패',run:'확인 중…'}[x.s]||'대기 중';
   f('.bar').hidden=x.s==='dup';f('.bar').classList.toggle('done',x.s==='ok');f('.bar i').style.width=(x.s==='ok'?100:x.pct||0)+'%';
-  f('.why').textContent=x.why||'';f('.why').classList.toggle('info',x.s!=='bad');
+  f('.why').textContent=x.why||'';f('.why').classList.toggle('info',x.s!=='bad');f('.why').classList.toggle('line',x.s==='ok');
   const pct=x.pct?Math.floor(x.pct)+'%':'';
   f('.st').innerHTML={
-    dup:'',ok:`<button class="play" data-a="play" data-i="${x.i}">저장됨 ✓</button>`,
+    dup:'',ok:`<button class="play" data-a="play" data-i="${x.i}">완료 ✓</button>`,
     bad:x.code==='photo'?'':B('go','재시도','rt'),
     run:`<span>${x.halt?'멈추는 중…':pct||'확인 중…'}</span>`+(V>2&&!x.halt?B('stop','중지'):''),
     stop:`<span>${pct}</span>`+B('go',x.pct?'이어받기':'받기','rt'),
@@ -391,7 +399,7 @@ function tell(on){
   const v=speed();N.work2(on,most,`${l.length}개 중 ${l.filter(x=>x.s==='ok').length}개 저장됨`+(v?' · '+per(v)+eta(rest(),v):live().some(x=>x.fit!==undefined)?' · 1080p로 줄이는 중':''));
 }
 let ran=0,since=0;   // 실제로 받은 시간만 센다. 일시정지한 동안은 빼고
-function show(x){x.drawn=Date.now();x.why=`${mb(x.got)} / ${mb(x.total)}`+((x.log||[]).length>1?' · '+per(pace(x))+eta(x.total-x.got,pace(x)):'');draw(x)}
+function show(x){x.drawn=Date.now();x.why=`${mb(x.got)} / ${mb(x.total)}`+((x.log||[]).length>1?' · '+per(pace(x))+eta(x.total-x.got,pace(x)):'')+(x.dim?' ·\u00a0'+x.dim:'');draw(x)}
 const took=(x,r)=>{const f=x.from,t=f&&(x.end||Date.now())-f[0],n=f&&(r.raw||r.size||0)-f[1];return t>300&&n>3e5?` · 평균 ${per(n/t*1000)}`:''};
 setInterval(()=>{const l=live().filter(x=>x.log&&x.log.length&&!x.halt);l.forEach(x=>{if(Date.now()-(x.drawn||0)>900)show(x)});if(live().length)sum()},1000);
 const set=(x,o)=>{Object.assign(x,o);draw(x);sum()};
@@ -408,7 +416,7 @@ async function one(x){
     if(!x.halt){
       draw(x);
       const step=v=>{if(v.fit!==undefined){x.fit=v.fit;x.end=x.end||Date.now();x.log=[];x.pct=v.fit;x.why=`1080p로 줄이는 중 ${v.fit}%`;return draw(x)}x.pct=v.got/v.total*100;x.got=v.got;x.total=v.total;const t=Date.now();if(!x.log.length)x.from=[t,v.got];x.log.push([t,v.got]);if(t-(x.drawn||0)>450)show(x)},n=fname(d,x.i,s);
-      const get=l=>{x.log=[];x.from=x.end=0;x.fit=undefined;const g=JSON.stringify(l);return call(id=>V>9?N.download4(id,x.key,g,n,d.ref,d.cookie||'',d.ua||'',s[1]==='xhs'?6:4,!x.logo&&d.fit>=0?d.fit:-1):V>2?N.download3(id,x.key,g,n,d.ref,d.cookie||'',d.ua||'',s[1]==='xhs'?6:4):V>1?N.download2(id,g,n,d.ref,d.cookie||'',d.ua||''):N.download(id,g,n,d.ref),step)};
+      const get=l=>{x.log=[];x.from=x.end=0;x.fit=undefined;x.dim='';const u=l[0]&&l[0][0];if(u)peek(u).then(v=>{x.dim=v});const g=JSON.stringify(l);return call(id=>V>9?N.download4(id,x.key,g,n,d.ref,d.cookie||'',d.ua||'',s[1]==='xhs'?6:4,!x.logo&&d.fit>=0?d.fit:-1):V>2?N.download3(id,x.key,g,n,d.ref,d.cookie||'',d.ua||'',s[1]==='xhs'?6:4):V>1?N.download2(id,g,n,d.ref,d.cookie||'',d.ua||''):N.download(id,g,n,d.ref),step)};
       // 로고 없는 파일을 모두 실패했을 때만 로고가 찍힌 파일을 받고, 그렇다고 알려 준다
       const spare=d.marked||[];let r=null;
       if(!x.logo&&d.groups.length)r=await get(d.groups);
