@@ -300,9 +300,12 @@ async function xhs(url,hd){
     if(V>7){
       const has=()=>all.some(x=>x.rank<3&&tier(x)===0),long=r.url&&/xiaohongshu|rednote/.test(r.url)&&!/login|captcha|404/.test(r.url)?r.url:'';
       // 짧은 주소를 처음부터 끝까지 같은 PC 이름으로 연다. 로그인 창이 나오면 이 휴대폰의 PC 화면으로 열어 720p 라도 찾는다
-      for(const [at,ua] of V>8?[[url,PC],[long||url,OWN]]:[[long,OWN],[url,OWN]]){
+      // 로그인 창이 나왔다는 것은 샤오홍슈가 지금은 비로그인 방문을 막았다는 뜻이다. 그 뒤 30분은 다시 두드리지 않고 720p 만 받는다
+      const shut=Date.now()-(+store('wall')||0)<18e5;
+      for(const [at,ua] of V>8&&!shut?[[url,PC],[long||url,OWN]]:[[long||url,OWN]]){
         if(!at||has())continue;
         const p=await openNote(at,ua);tried.push(`${p.at||'응답 없음'}${p.login?' 로그인창':''}${p.note?' 열림':''}${p.keys?' '+p.keys:''}${p.err?' '+p.err.slice(0,40):''}`);
+        if(p.login&&ua===PC&&!p.note)store('wall',Date.now());
         if(p.note){pc=p.note;more(pc);if(!n&&p.url)r=p}
       }
     }
