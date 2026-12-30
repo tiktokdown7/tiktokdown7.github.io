@@ -13,7 +13,8 @@ import android.provider.MediaStore;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.*;
-import android.widget.FrameLayout;
+import android.view.Gravity;
+import android.widget.*;
 import java.io.*;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -39,9 +40,9 @@ public class MainActivity extends Activity {
     @Override protected void onWindowVisibilityChanged(int v) { real = v; super.onWindowVisibilityChanged(working ? VISIBLE : v); }
     void sync() { super.onWindowVisibilityChanged(working ? VISIBLE : real); }
   }
-  void work(boolean on, int done, int total) {
+  void work(boolean on, int percent, String text) {
     if (isDestroyed()) return;
-    boolean moved = Work.done != done || Work.total != total; Work.done = done; Work.total = total;
+    boolean moved = Work.percent != percent || !Work.text.equals(text); Work.percent = percent; Work.text = text;
     if (on == working) { if (on && moved) Work.show(this); return; }
     Intent i = new Intent(this, Work.class); working = on; web.sync();
     if (!on) { stopService(i); return; }
@@ -74,7 +75,33 @@ public class MainActivity extends Activity {
   }
   @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); take(i); web.evaluateJavascript("window.onShared&&onShared()", null); }
   @Override protected void onDestroy() { stopService(new Intent(this, Work.class)); pool.shutdownNow(); web.destroy(); super.onDestroy(); if (exiting) System.exit(0); }
-  @Override public void onBackPressed() { moveTaskToBack(true); }
+  @Override public void onBackPressed() { if (sheet != null) { if (sheetWeb.canGoBack()) sheetWeb.goBack(); else closeLogin(); } else moveTaskToBack(true); }
+
+  LinearLayout sheet; WebView sheetWeb;
+  void openLogin(String ua) {
+    if (sheet != null) return;
+    sheet = new LinearLayout(this); sheet.setOrientation(LinearLayout.VERTICAL); sheet.setBackgroundColor(0xff0d0d10); sheet.setClickable(true);
+    LinearLayout bar = new LinearLayout(this); bar.setGravity(Gravity.CENTER_VERTICAL); int d = (int) getResources().getDisplayMetrics().density; bar.setPadding(16 * d, 4 * d, 8 * d, 4 * d);
+    TextView where = new TextView(this); where.setTextColor(0xffa3a3ae); where.setTextSize(13); where.setSingleLine(true);
+    Button done = new Button(this); done.setText("완료"); done.setOnClickListener(v -> closeLogin());
+    bar.addView(where, new LinearLayout.LayoutParams(0, -2, 1)); bar.addView(done);
+    sheetWeb = new WebView(this); WebSettings s = sheetWeb.getSettings();
+    s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setUseWideViewPort(true); s.setLoadWithOverviewMode(true); s.setBuiltInZoomControls(true); s.setDisplayZoomControls(false);
+    if (!ua.isEmpty()) s.setUserAgentString(ua);
+    sheetWeb.setWebViewClient(new WebViewClient() {
+      @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !"https".equals(r.getUrl().getScheme()) || !official(String.valueOf(r.getUrl().getHost())); }
+      @Override public void onPageStarted(WebView v, String u, android.graphics.Bitmap b) { where.setText(String.valueOf(Uri.parse(u).getHost())); }   // 지금 어느 사이트인지 늘 보여 준다
+    });
+    sheet.addView(bar, new LinearLayout.LayoutParams(-1, -2)); sheet.addView(sheetWeb, new LinearLayout.LayoutParams(-1, 0, 1));
+    ((ViewGroup) web.getParent()).addView(sheet, new ViewGroup.LayoutParams(-1, -1));
+    sheetWeb.loadUrl("https://www.xiaohongshu.com/login");
+  }
+  static boolean official(String host) { for (String h : new String[]{"xiaohongshu.com", "rednote.com"}) if (host.equals(h) || host.endsWith("." + h)) return true; return false; }
+  void closeLogin() {
+    if (sheet == null) return;
+    CookieManager.getInstance().flush(); ((ViewGroup) sheet.getParent()).removeView(sheet); sheetWeb.destroy(); sheet = null; sheetWeb = null;
+    web.evaluateJavascript("window.onLogin&&onLogin()", null);
+  }
 
   void take(Intent i) {
     if (i != null && Intent.ACTION_SEND.equals(i.getAction())) { String t = i.getStringExtra(Intent.EXTRA_TEXT); if (t != null) synchronized (this) { shared += t + "\n"; } }
@@ -98,9 +125,13 @@ public class MainActivity extends Activity {
   }
 
   public class Bridge {
-    @JavascriptInterface public int version() { return 8; }
+    @JavascriptInterface public int version() { return 9; }
     /** 받는 동안 true. 다른 앱을 쓰거나 화면을 꺼도 계속 받게 한다. */
-    @JavascriptInterface public void work(boolean on, int done, int total) { runOnUiThread(() -> MainActivity.this.work(on, done, total)); }
+    @JavascriptInterface public void work(boolean on, int done, int total) { work2(on, total > 0 ? done * 100 / total : -1, total + "개 중 " + done + "개 저장됨"); }
+    /** percent: 전체 용량 가운데 받은 비율(모르면 -1), text: 알림에 적을 말 */
+    @JavascriptInterface public void work2(boolean on, int percent, String text) { runOnUiThread(() -> MainActivity.this.work(on, percent, text)); }
+    /** 샤오홍슈 공식 로그인 페이지를 그대로 보여 준다. 아이디나 비밀번호는 읽지 않는다. */
+    @JavascriptInterface public void login(String ua) { runOnUiThread(() -> openLogin(ua)); }
     /** 입력칸 내용. 웹 저장소는 앱이 갑자기 꺼지면 늦게 적힐 수 있어 따로 둔다. 저장한 적이 없으면 null. */
     @JavascriptInterface public String saved() { return getSharedPreferences("app", 0).getString("text", null); }
     @JavascriptInterface public void keep(String t) { getSharedPreferences("app", 0).edit().putString("text", t).apply(); }

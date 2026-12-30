@@ -9,14 +9,15 @@ import android.os.*;
 public class Work extends Service {
   static final int ID = 1;
   static final String CH = "work";
-  static volatile int done, total;
+  static volatile int percent = -1;   // 전체 용량 가운데 받은 비율. 아직 모르면 -1
+  static volatile String text = "";
   PowerManager.WakeLock lock;
 
   static Notification note(Context c) {
     c.getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel(CH, "받는 중 표시", NotificationManager.IMPORTANCE_LOW));
     Intent open = new Intent(c, MainActivity.class).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     Notification.Builder b = new Notification.Builder(c, CH).setSmallIcon(android.R.drawable.stat_sys_download).setColor(0xfffe2c55)
-      .setContentTitle("영상 받는 중").setContentText(total + "개 중 " + done + "개 저장됨").setProgress(total, done, false)
+      .setContentTitle(percent < 0 ? "영상 받는 중" : "영상 받는 중 · " + percent + "%").setContentText(text).setProgress(100, Math.max(0, percent), percent < 0)
       .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false).setContentIntent(PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_IMMUTABLE));
     if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
     return b.build();
