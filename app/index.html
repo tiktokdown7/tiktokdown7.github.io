@@ -83,7 +83,7 @@ const V=N.version();$('#upd').hidden=V>6;$('#exit').hidden=V<4;
 /* 버전과 업데이트 내역. 같은 날 고친 것은 한 버전으로 묶고, 날짜가 바뀌면 번호를 1 올려 LOG 맨 위에 추가한다.
    날짜는 그 버전을 마지막으로 고친 날(한국 시각) 하나만 적는다. VER 는 설치 파일 번호 -> 그 파일이 나온 버전 */
 const VER={1:'1.1',2:'1.2',3:'1.2',4:'1.2',5:'1.2',6:'1.3',7:'1.3'},LOG=[
-  ['1.3','12월 30일',['다른 앱을 쓰거나 화면을 꺼도 계속 받기','받는 동안 알림창에 진행 상황 표시','받는 속도와 남은 시간, 걸린 시간 표시','다 받은 막대는 회색으로 표시','느린 서버에 걸리면 빠른 서버로 옮겨 받기','버전과 업데이트 내역 보기']],
+  ['1.3','12월 30일',['다른 앱을 쓰거나 화면을 꺼도 계속 받기','받는 동안 알림창에 진행 상황 표시','받는 속도와 남은 시간, 걸린 시간 표시','다 받은 막대는 회색으로 표시','샤오홍슈 고화질은 로고 없는 가장 높은 해상도의 재생용 파일로 받기','느린 서버에 걸리면 빠른 서버로 옮겨 받기','버전과 업데이트 내역 보기']],
   ['1.2','12월 29일',['샤오홍슈는 로고 없는 원본부터 받기','틱톡 영상 대신 로고 화면이 저장되던 문제 수정','주소 뒤에 다른 글자가 붙어도 인식','주소 전체 표시, 복사 버튼 추가','앱 화면이 자동으로 최신으로 바뀜','종료 버튼 추가, 마지막에 입력한 주소 기억','일시정지, 이어받기, 영상별 중지','실패하면 자동으로 다시 시도','중복된 주소를 "몇 번과 중복됨"으로 표시']],
   ['1.1','12월 27일',['첫 버전: 틱톡, 도우인, 샤오홍슈 영상을 한 번에 받아 갤러리에 저장']]
 ];
@@ -249,24 +249,28 @@ async function xhs(url,hd,note=()=>{}){
   };
   const isPhoto=n.type==='normal'&&!n.video;
   let key=keyOf(n);
-  // 휴대폰용 페이지에 원본 정보가 없으면 PC용 페이지에서 한 번 더 찾는다
-  let pc=null;
-  if((!key||hd==='test')&&!isPhoto&&V>2)try{note('PC용 페이지 읽는 중');const p=await openPage(r.url||url,true);pc=xhsNote(p.body);key=key||keyOf(pc)}catch(e){}
-  /* 샤오홍슈는 같은 영상을 로고와 작성자 이름이 찍힌 공유용 파일로도 준다. 형식 번호 259, 309 가 공유용이다.
-     원본 -> 로고 없는 변환본 -> 확실하지 않은 h265 순으로 받고, 로고가 찍힌 것은 다른 게 전혀 없을 때만 받는다 */
-  const st=(n.video&&n.video.media&&n.video.media.stream)||{};
-  // 속도 검사 때는 PC용 페이지에만 있는 파일도 함께 본다
-  if(hd==='test'&&pc){const q=(pc.video&&pc.video.media&&pc.video.media.stream)||{};for(const k of['h264','h265'])for(const x of q[k]||[])if(!(st[k]||[]).some(y=>y.masterUrl===x.masterUrl))(st[k]=st[k]||[]).push({...x,pc:1})}
-  const all=[...(st.h265||[]).map(x=>({...x,v5:1})),...(st.h264||[])].map(x=>{
-    const t=+x.streamType||+((/[_/](\d{2,3})(?:\.mp4|\/)/.exec(x.masterUrl||'')||[])[1]||0),w=[259,309].includes(t)||/[_/](259|309)(\.mp4|\/)/.test(x.masterUrl||'')||/(^|_)WM(_|$)/i.test(x.streamDesc||'');
-    return {info:`${x.pc?'PC ':''}${x.v5?'h265':'h264'} ${x.height||'?'}p ${x.size?mb(x.size):''} ${t||''} ${x.streamDesc||''} ${x.qualityType||''}`,rate:x.avgBitrate||x.size||0,urls:secure([x.masterUrl,...(x.backupUrls||[])]),rank:w?3:[258,301].includes(t)?0:x.v5?1:3};
-  }).filter(x=>x.urls.length).sort((a,b)=>a.rank-b.rank||(hd?b.rate-a.rate:a.rate-b.rate));
+  /* 샤오홍슈는 같은 영상을 로고와 작성자 이름이 찍힌 공유용 파일로도 준다. 형식 번호 259, 309 이거나 설명에 WM 이 들어간 것이 그것이다.
+     로고 없는 재생용 파일 가운데 해상도가 가장 높은 것을 받는다. 올린 사람의 원본은 크고 느려서 그런 파일이 없을 때만 받는다 */
+  const list=(n,pc)=>{const st=(n&&n.video&&n.video.media&&n.video.media.stream)||{};return [...(st.h265||[]).map(x=>({...x,v5:1})),...(st.h264||[])].map(x=>{
+    const u=x.masterUrl||x.master_url||'',desc=x.streamDesc||x.stream_desc||'',t=+x.streamType||+((/[_/](\d{2,3})(?:\.mp4|\/)/.exec(u)||[])[1]||0);
+    const w=[259,309].includes(t)||/[_/](259|309)(\.mp4|\/)/.test(u)||/WM/i.test(desc);
+    return {info:`${pc?'PC ':''}${x.v5?'h265':'h264'} ${x.width||'?'}x${x.height||'?'} ${x.size?mb(x.size):''} ${t||''} ${desc} ${x.qualityType||''}`,side:Math.min(x.width||0,x.height||0),area:(x.width||0)*(x.height||0),rate:x.size||x.avgBitrate||0,urls:secure([u,...(x.backupUrls||[])]),rank:w?3:[258,301].includes(t)||desc?0:x.v5?1:3};
+  }).filter(x=>x.urls.length)};
+  let all=list(n);
+  // 공유용 페이지에는 로고 찍힌 파일만 있거나 해상도가 낮을 때가 많다. 그때는 PC용 페이지의 목록도 본다
+  if(!isPhoto&&V>2&&(hd==='test'||!all.some(x=>x.rank<3&&(!hd||x.side>=1080))))try{
+    note('PC용 페이지 읽는 중');const p=await openPage(r.url||url,true),pc=xhsNote(p.body);key=key||keyOf(pc);
+    all=all.concat(list(pc,1).filter(x=>!all.some(y=>y.urls[0].split('?')[0]===x.urls[0].split('?')[0])));
+  }catch(e){}
+  all.sort((a,b)=>a.rank-b.rank||(hd?b.area-a.area||b.rate-a.rate:a.rate-b.rate));
   // 원본은 어느 서버에나 같은 이름으로 있다. 이 휴대폰에 알려 준 서버도 후보에 넣고, 앱이 재 보고 빠른 곳을 고른다
   const hosts=[...new Set(['bd','hw','qc','al'].map(h=>`sns-video-${h}.xhscdn.com`).concat(all.flatMap(x=>x.urls).map(u=>u.split('/')[2]).filter(h=>/^sns-[\w-]+\.(xhscdn|rednotecdn)\.com$/.test(h))))].slice(0,7);
   const ori=key?[hosts.map(h=>`https://${h}/${key.replace(/^\//,'')}`)]:[],pickRank=k=>all.filter(x=>x.rank===k).map(x=>x.urls);
-  const groups=[...(hd?[...ori,...pickRank(0)]:[...pickRank(0),...ori]),...pickRank(1)].slice(0,6),marked=pickRank(3).slice(0,3);
+  clean=[...pickRank(0),...pickRank(1)].slice(0,5);
+  // 고화질인데 재생용 파일이 720p 도 안 되면 원본을 먼저 받는다
+  const top=Math.max(0,...all.filter(x=>x.rank<3).map(x=>x.side)),groups=hd&&top>0&&top<720?[...ori,...clean]:[...clean,...ori],marked=pickRank(3).slice(0,3);
   if(!groups.length&&!marked.length)throw fail('photo');
-  return {id:n.noteId||((r.url||'').match(/[0-9a-f]{24}/)||[''])[0],title:n.title||n.desc,author:n.user&&(n.user.nickName||n.user.nickname),groups,marked,ori,all,noOri:hd&&!key,ref:'https://www.xiaohongshu.com/'};
+  return {id:n.noteId||((r.url||'').match(/[0-9a-f]{24}/)||[''])[0],title:n.title||n.desc,author:n.user&&(n.user.nickName||n.user.nickname),groups,marked,ori,all,ref:'https://www.xiaohongshu.com/'};
 }
 
 /* 진행 */
@@ -339,7 +343,7 @@ async function one(x){
       if(!x.logo&&d.groups.length)r=await get(d.groups);
       if((!r||r.error)&&spare.length&&!x.halt){x.logo=true;x.pct=0;r=await get(spare)}
       r=r||{stopped:true};
-      if(r.done)return set(x,{s:'ok',uri:r.uri,why:mb(r.size||0)+` · ${span((x.ms||0)+Date.now()-t0)} 걸림`+took(x,r)+(x.logo?' · 로고 없는 파일이 없어서 로고가 있는 영상으로 받았어요':d.noOri?' · 원본이 없어서 변환본으로 받았어요':'')});
+      if(r.done)return set(x,{s:'ok',uri:r.uri,why:mb(r.size||0)+` · ${span((x.ms||0)+Date.now()-t0)} 걸림`+took(x,r)+(x.logo?' · 로고 없는 파일이 없어서 로고가 있는 영상으로 받았어요':'')});
       if(!r.stopped){x.d=null;x.pct=0;x.logo=false;throw fail('dl',r.error)}
     }
     set(x,{s:x.halt==='all'?'wait':'stop',halt:''});
