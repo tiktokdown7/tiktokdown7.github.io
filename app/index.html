@@ -239,6 +239,8 @@ function xhsNote(html){
 }
 // PC용 페이지는 처음에는 720p 만 알려 주고 조금 뒤에 1080p 목록으로 바꾼다. 그래서 열어 두고 목록이 늘어나는지 지켜본다
 const PC='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.0.0 Safari/537.36';
+// 이 휴대폰 브라우저의 'PC 버전으로 보기'와 같은 이름. 로그인 창 없이 열린다
+const OWN=navigator.userAgent.replace(/\([^)]*\)/,'(X11; Linux x86_64)').replace('Version/4.0 ','').replace(' Mobile','');
 const watchNote=String(last=>{
   // 보고 있는 동안 로그인 화면으로 넘어가 버릴 수 있어서, 찾은 것은 그때그때 적어 둔다
   let kept=null;try{kept=JSON.parse(sessionStorage.getItem('__seen'))}catch(e){}
@@ -261,7 +263,7 @@ const watchNote=String(last=>{
   return out();
 });
 const lanes=[0,0,0].map(()=>Promise.resolve());let lane=0;
-const openNote=url=>{const i=lane++%lanes.length,r=lanes[i].then(()=>call(id=>N.page4(id,url,PC,20000,watchNote)));lanes[i]=r;return r.then(x=>x.value||{})};
+const openNote=(url,ua)=>{const i=lane++%lanes.length,r=lanes[i].then(()=>call(id=>N.page4(id,url,ua,20000,watchNote)));lanes[i]=r;return r.then(x=>x.value||{})};
 async function xhs(url,hd){
   let r=await http(url),n=xhsNote(r.body),pc=null;
   if(!n&&V<8){const p=await openPage(url);n=xhsNote(p.body);if(n||p.url)r=p}
@@ -295,11 +297,10 @@ async function xhs(url,hd){
   // 공유용 페이지에는 로고 찍힌 파일만 있거나 해상도가 낮을 때가 많다. 그때는 PC용 페이지의 목록도 본다
   if(!(n&&n.type==='normal'&&!n.video)&&V>2&&!all.some(x=>x.rank<3&&(!hd||tier(x)===0)))try{
     if(V>7){
-      // 짧은 주소를 PC 화면으로 바로 열면 1080p 목록이 나온다. 안 나오면 풀린 주소, rednote.com 순으로 한 번씩만 더 본다
-      const has=()=>all.some(x=>x.rank<3&&tier(x)===0),long=r.url&&/xiaohongshu|rednote/.test(r.url)&&!/login|captcha|404/.test(r.url)?r.url:'';
-      for(const at of new Set([url,long,long.replace(/\/\/[^/]*xiaohongshu\.com/,'//www.rednote.com')])){
+      const has=()=>all.some(x=>x.rank<3&&tier(x)===0),long=r.url&&/xiaohongshu|rednote/.test(r.url)&&!/login|captcha|404/.test(r.url)?r.url:'',MAC=OWN.replace('X11; Linux x86_64','Macintosh; Intel Mac OS X 10_15_7');
+      for(const [at,ua] of [[long,OWN],[url,OWN],[url,MAC],[url,PC]]){
         if(!at||has())continue;
-        const p=await openNote(at);tried.push(`${p.at||'응답 없음'}${p.login?' 로그인창':''}${p.keys?' '+p.keys:''}${p.err?' '+p.err.slice(0,40):''}`);
+        const p=await openNote(at,ua);tried.push(`${p.at||'응답 없음'}${p.login?' 로그인창':''}${p.note?' 열림':''}${p.keys?' '+p.keys:''}${p.err?' '+p.err.slice(0,40):''}`);
         if(p.note){pc=p.note;more(pc);if(!n&&p.url)r=p}
       }
     }
