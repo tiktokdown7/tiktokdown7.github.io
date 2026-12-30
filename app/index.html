@@ -240,21 +240,24 @@ function xhsNote(html){
 // PC용 페이지는 처음에는 720p 만 알려 주고 조금 뒤에 1080p 목록으로 바꾼다. 그래서 열어 두고 목록이 늘어나는지 지켜본다
 const PC='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.0.0 Safari/537.36';
 const watchNote=String(last=>{
-  const G=window,un=x=>x&&x.__v_isRef?x.value:x,A=G.__seen=G.__seen||{at:0,s:{},n:null};
-  if(/\/login|captcha/.test(location.pathname))return {url:location.href};
+  // 보고 있는 동안 로그인 화면으로 넘어가 버릴 수 있어서, 찾은 것은 그때그때 적어 둔다
+  let kept=null;try{kept=JSON.parse(sessionStorage.getItem('__seen'))}catch(e){}
+  const G=window,un=x=>x&&x.__v_isRef?x.value:x,A=G.__seen=G.__seen||kept||{at:0,s:{},n:null},wall=/login|captcha/.test(location.pathname);
+  const out=()=>{const l=Object.values(A.s);if(A.n&&A.n.video){const st={};for(const [k,x] of l)(st[k]=st[k]||[]).push(x);A.n.video.media={...(A.n.video.media||{}),stream:st}}return {url:A.n&&A.url||location.href,note:A.n,login:wall,err:A.err}};
+  if(wall)return out();
   try{
     const S=G.__INITIAL_STATE__||{},N=un(S.note)||{},map=un(N.noteDetailMap)||{},id=(location.pathname.match(/[0-9a-f]{24}/)||[''])[0];
     const n=un((map[id]||(id?null:map[un(N.firstNoteId)])||{}).note)||(S.noteData&&S.noteData.data&&S.noteData.data.noteData);
     if(n&&(n.video||(n.imageList||[]).length)){
       const v=n.video?JSON.parse(JSON.stringify(n.video)):null,u=n.user||{};if(!A.at)A.at=Date.now();
       const st=v&&v.media&&v.media.stream||{};for(const k in st)for(const x of st[k]||[]){const m=x.masterUrl||x.master_url;if(m)A.s[k+m.split('?')[0]]=[k,x]}
-      A.n={noteId:n.noteId||id,type:n.type,title:n.title,desc:n.desc,user:{nickName:u.nickName||u.nickname},video:v};
+      A.url=location.href;A.n={noteId:n.noteId||id,type:n.type,title:n.title,desc:n.desc,user:{nickName:u.nickName||u.nickname},video:v};
     }
   }catch(e){A.err=String(e)}
+  try{sessionStorage.setItem('__seen',JSON.stringify(A))}catch(e){}
   const l=Object.values(A.s),big=l.some(([k,x])=>Math.min(x.width||0,x.height||0)>=1000&&!/WM|MINI_APP/i.test(x.streamDesc||x.stream_desc||'')&&![259,309].includes(+x.streamType));
-  if(!last&&!(A.n&&(!A.n.video||big||Date.now()-A.at>6000)))return null;
-  if(A.n&&A.n.video){const st={};for(const [k,x] of l)(st[k]=st[k]||[]).push(x);A.n.video.media={stream:st}}
-  return {url:location.href,note:A.n,err:A.err};
+  if(!last&&!(A.n&&(!A.n.video||big||Date.now()-A.at>5000)))return null;
+  return out();
 });
 const lanes=[0,0,0].map(()=>Promise.resolve());let lane=0;
 const openNote=url=>{const i=lane++%lanes.length,r=lanes[i].then(()=>call(id=>N.page4(id,url,PC,16000,watchNote)));lanes[i]=r;return r.then(x=>x.value||{})};
@@ -269,17 +272,28 @@ async function xhs(url,hd){
   /* 샤오홍슈는 같은 영상을 로고와 작성자 이름이 찍힌 공유용 파일로도 준다. 형식 번호 259, 309 이거나 설명에 WM, MINI_APP 이 들어간 것이 그것이다.
      로고 없는 재생용 파일 가운데 1080p, 없으면 720p 를 받는다. 올린 사람의 원본은 크고 느려서 그런 파일이 없을 때만 받는다 */
   const tier=x=>x.side>=1000&&x.side<1300?0:x.side>=700&&x.side<1000?1:x.side>=1300?2:x.side?3:4;
-  const list=n=>{const st=(n&&n.video&&n.video.media&&n.video.media.stream)||{};return ['h265','h264','av1'].flatMap(k=>(st[k]||[]).map(x=>{
-    const u=x.masterUrl||x.master_url||'',desc=x.streamDesc||x.stream_desc||'',t=+x.streamType||+((/[_/](\d{2,3})(?:\.mp4|\/)/.exec(u)||[])[1]||0);
-    const w=[259,309].includes(t)||/[_/](259|309)(\.mp4|\/)/.test(u)||/WM|MINI_APP/i.test(desc);
-    return {k,side:Math.min(x.width||0,x.height||0),rate:x.size||x.avgBitrate||0,urls:secure([u,...(x.backupUrls||[])]),rank:w?3:[258,301].includes(t)||desc?0:k==='h265'?1:3};
-  })).filter(x=>x.urls.length)};
-  let all=list(n);
+  // 파일 목록은 media.stream 말고 mediaV2 같은 글자로 묶인 곳에도 있어서 영상 정보 전체를 뒤진다
+  const list=n=>{const out=[],add=(x,k,u)=>{
+      const desc=x.streamDesc||x.stream_desc||'',f=[k,x.videoCodec,x.video_codec,desc].join(' '),t=+(x.streamType||x.stream_type)||+((/[_/](\d{2,3})(?:\.mp4|\/)/.exec(u)||[])[1]||0);
+      if(/266|vvc/i.test(f))return;const c=/265|hevc/i.test(f)?'h265':/av1/i.test(f)?'av1':'h264';
+      const w=[259,309].includes(t)||/[_/](259|309)(\.mp4|\/)/.test(u)||/WM|MINI_APP/i.test(desc);
+      out.push({k:c,t,side:Math.min(x.width||0,x.height||0),rate:x.size||x.avgBitrate||x.avg_bitrate||0,urls:secure([u,...(x.backupUrls||x.backup_urls||[])]),rank:w?3:[258,301].includes(t)||desc?0:c==='h265'?1:3});
+    },walk=(o,k,deep)=>{
+      if(!o||deep>9)return;
+      if(typeof o==='string'){if(/^\s*[{[]/.test(o)&&/master_?url|screencast/i.test(o))try{walk(JSON.parse(o),k,deep+1)}catch(e){}return}
+      if(typeof o!=='object')return;
+      if(Array.isArray(o))return o.forEach(x=>walk(x,k,deep+1));
+      const u=o.masterUrl||o.master_url;if(typeof u==='string'&&u)return add(o,k,u);
+      for(const j in o)walk(o[j],/26[456]|av1|hevc|avc/i.test(j)?j:k,deep+1);
+    };
+    walk(n&&n.video,'',0);const seen=new Set();return out.filter(x=>x.urls.length&&!seen.has(x.urls[0].split('?')[0])&&seen.add(x.urls[0].split('?')[0]));
+  };
+  let all=list(n),login=false;const more=n=>{all=all.concat(list(n).filter(x=>!all.some(y=>y.urls[0].split('?')[0]===x.urls[0].split('?')[0])))};
   // 공유용 페이지에는 로고 찍힌 파일만 있거나 해상도가 낮을 때가 많다. 그때는 PC용 페이지의 목록도 본다
   if(!(n&&n.type==='normal'&&!n.video)&&V>2&&!all.some(x=>x.rank<3&&(!hd||tier(x)===0)))try{
-    if(V>7){const p=await openNote(r.url&&/xiaohongshu|rednote/.test(r.url)&&!/login|captcha|404/.test(r.url)?r.url:url);pc=p.note;if(!n&&p.url)r=p}
-    else{const p=await openPage(r.url||url,true);pc=xhsNote(p.body)}
-    all=all.concat(list(pc).filter(x=>!all.some(y=>y.urls[0].split('?')[0]===x.urls[0].split('?')[0])));
+    if(V>7){const p=await openNote(r.url&&/xiaohongshu|rednote/.test(r.url)&&!/login|captcha|404/.test(r.url)?r.url:url);pc=p.note;login=!!p.login;more(pc);if(!n&&p.url)r=p}
+    // 지켜보는 방법으로 못 읽었으면 예전 방법으로라도 720p 를 찾는다
+    if(!all.some(x=>x.rank<3)){const p=await openPage(r.url||url,true);pc=xhsNote(p.body)||pc;more(pc)}
   }catch(e){}
   n=n||pc;
   if(!n)throw fail(r.error&&!r.url?'net':/404/.test(r.url||'')?'gone':'block',r.url||r.error);
@@ -293,7 +307,7 @@ async function xhs(url,hd){
   // 고화질인데 재생용 파일이 720p 도 안 되면 원본을 먼저 받는다
   const pick=hd&&top>0&&top<700?[...ori,...clean]:[...clean,...ori],name=x=>x.name||(x.side?x.side+'p':'');
   if(!pick.length&&!marked.length)throw fail('photo');
-  return {id:n.noteId||((r.url||'').match(/[0-9a-f]{24}/)||[''])[0],title:n.title||n.desc,author:n.user&&(n.user.nickName||n.user.nickname),groups:pick.map(x=>x.urls),marked:marked.map(x=>x.urls),names:pick.map(name),low:marked.map(name),ref:'https://www.xiaohongshu.com/'};
+  return {id:n.noteId||((r.url||'').match(/[0-9a-f]{24}/)||[''])[0],title:n.title||n.desc,author:n.user&&(n.user.nickName||n.user.nickname),groups:pick.map(x=>x.urls),marked:marked.map(x=>x.urls),names:pick.map(name),low:marked.map(name),no1080:hd&&!clean.some(x=>tier(x)===0)&&`1080p 없음 (${[...new Set(all.map(x=>`${x.side||'?'}p ${x.k} ${x.t}`))].slice(0,6).join(', ')||'목록 없음'}${login?' · 로그인 요구':''})`,ref:'https://www.xiaohongshu.com/'};
 }
 
 /* 진행 */
@@ -366,7 +380,7 @@ async function one(x){
       if(!x.logo&&d.groups.length)r=await get(d.groups);
       if((!r||r.error)&&spare.length&&!x.halt){x.logo=true;x.pct=0;r=await get(spare)}
       r=r||{stopped:true};
-      if(r.done)return set(x,{s:'ok',uri:r.uri,why:(((x.logo?d.low:d.names)||[])[r.group]?((x.logo?d.low:d.names)[r.group]+' · '):'')+mb(r.size||0)+` · ${span((x.ms||0)+Date.now()-t0)} 걸림`+took(x,r)+(x.logo?' · 로고 없는 파일이 없어서 로고가 있는 영상으로 받았어요':'')});
+      if(r.done)return set(x,{s:'ok',uri:r.uri,why:(((x.logo?d.low:d.names)||[])[r.group]?((x.logo?d.low:d.names)[r.group]+' · '):'')+mb(r.size||0)+` · ${span((x.ms||0)+Date.now()-t0)} 걸림`+took(x,r)+(x.logo?' · 로고 없는 파일이 없어서 로고가 있는 영상으로 받았어요':'')+(d.no1080?' · '+d.no1080:'')});
       if(!r.stopped){x.d=null;x.pct=0;x.logo=false;throw fail('dl',r.error)}
     }
     set(x,{s:x.halt==='all'?'wait':'stop',halt:''});
