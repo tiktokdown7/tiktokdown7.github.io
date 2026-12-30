@@ -243,7 +243,7 @@ const watchNote=String(last=>{
   // 보고 있는 동안 로그인 화면으로 넘어가 버릴 수 있어서, 찾은 것은 그때그때 적어 둔다
   let kept=null;try{kept=JSON.parse(sessionStorage.getItem('__seen'))}catch(e){}
   const G=window,un=x=>x&&x.__v_isRef?x.value:x,A=G.__seen=G.__seen||kept||{at:0,s:{},n:null},wall=/login|captcha/.test(location.pathname);
-  const out=()=>{const l=Object.values(A.s);if(A.n&&A.n.video){const st={};for(const [k,x] of l)(st[k]=st[k]||[]).push(x);A.n.video.media={...(A.n.video.media||{}),stream:st}}return {url:A.n&&A.url||location.href,note:A.n,login:wall,err:A.err}};
+  const out=()=>{const l=Object.values(A.s);if(A.n&&A.n.video){const st={};for(const [k,x] of l)(st[k]=st[k]||[]).push(x);A.n.video.media={...(A.n.video.media||{}),stream:st}}return {url:A.n&&A.url||location.href,note:A.n,login:wall,err:A.err,at:location.host.replace('www.','')+location.pathname.replace(/[0-9a-f]{24}/,'').slice(0,24),keys:Object.values(A.s).map(([k,x])=>k+' '+Math.min(x.width||0,x.height||0)).join(',')}};
   if(wall)return out();
   try{
     const S=G.__INITIAL_STATE__||{},N=un(S.note)||{},map=un(N.noteDetailMap)||{},id=(location.pathname.match(/[0-9a-f]{24}/)||[''])[0];
@@ -254,13 +254,14 @@ const watchNote=String(last=>{
       A.url=location.href;A.n={noteId:n.noteId||id,type:n.type,title:n.title,desc:n.desc,user:{nickName:u.nickName||u.nickname},video:v};
     }
   }catch(e){A.err=String(e)}
+  if(document.readyState==='complete'&&!A.end)A.end=Date.now();
   try{sessionStorage.setItem('__seen',JSON.stringify(A))}catch(e){}
   const l=Object.values(A.s),big=l.some(([k,x])=>Math.min(x.width||0,x.height||0)>=1000&&!/WM|MINI_APP/i.test(x.streamDesc||x.stream_desc||'')&&![259,309].includes(+x.streamType));
-  if(!last&&!(A.n&&(!A.n.video||big||Date.now()-A.at>5000)))return null;
+  if(!last&&!(A.n&&(!A.n.video||big||A.end&&Date.now()-A.end>2500)))return null;
   return out();
 });
 const lanes=[0,0,0].map(()=>Promise.resolve());let lane=0;
-const openNote=url=>{const i=lane++%lanes.length,r=lanes[i].then(()=>call(id=>N.page4(id,url,PC,16000,watchNote)));lanes[i]=r;return r.then(x=>x.value||{})};
+const openNote=url=>{const i=lane++%lanes.length,r=lanes[i].then(()=>call(id=>N.page4(id,url,PC,20000,watchNote)));lanes[i]=r;return r.then(x=>x.value||{})};
 async function xhs(url,hd){
   let r=await http(url),n=xhsNote(r.body),pc=null;
   if(!n&&V<8){const p=await openPage(url);n=xhsNote(p.body);if(n||p.url)r=p}
@@ -290,10 +291,18 @@ async function xhs(url,hd){
     };
     walk(n&&n.video,'',0);const seen=new Set();return out.filter(x=>x.urls.length&&!seen.has(x.urls[0].split('?')[0])&&seen.add(x.urls[0].split('?')[0]));
   };
-  let all=list(n),login=false;const more=n=>{all=all.concat(list(n).filter(x=>!all.some(y=>y.urls[0].split('?')[0]===x.urls[0].split('?')[0])))};
+  let all=list(n);const tried=[];const more=n=>{all=all.concat(list(n).filter(x=>!all.some(y=>y.urls[0].split('?')[0]===x.urls[0].split('?')[0])))};
   // 공유용 페이지에는 로고 찍힌 파일만 있거나 해상도가 낮을 때가 많다. 그때는 PC용 페이지의 목록도 본다
   if(!(n&&n.type==='normal'&&!n.video)&&V>2&&!all.some(x=>x.rank<3&&(!hd||tier(x)===0)))try{
-    if(V>7){const p=await openNote(r.url&&/xiaohongshu|rednote/.test(r.url)&&!/login|captcha|404/.test(r.url)?r.url:url);pc=p.note;login=!!p.login;more(pc);if(!n&&p.url)r=p}
+    if(V>7){
+      // 짧은 주소를 PC 화면으로 바로 열면 1080p 목록이 나온다. 안 나오면 풀린 주소, rednote.com 순으로 한 번씩만 더 본다
+      const has=()=>all.some(x=>x.rank<3&&tier(x)===0),long=r.url&&/xiaohongshu|rednote/.test(r.url)&&!/login|captcha|404/.test(r.url)?r.url:'';
+      for(const at of new Set([url,long,long.replace(/\/\/[^/]*xiaohongshu\.com/,'//www.rednote.com')])){
+        if(!at||has())continue;
+        const p=await openNote(at);tried.push(`${p.at||'응답 없음'}${p.login?' 로그인창':''}${p.keys?' '+p.keys:''}${p.err?' '+p.err.slice(0,40):''}`);
+        if(p.note){pc=p.note;more(pc);if(!n&&p.url)r=p}
+      }
+    }
     // 지켜보는 방법으로 못 읽었으면 예전 방법으로라도 720p 를 찾는다
     if(!all.some(x=>x.rank<3)){const p=await openPage(r.url||url,true);pc=xhsNote(p.body)||pc;more(pc)}
   }catch(e){}
@@ -310,7 +319,7 @@ async function xhs(url,hd){
   // 고화질인데 재생용 파일이 720p 도 안 되면 원본을 먼저 받는다
   const pick=hd&&top>0&&top<700?[...ori,...clean]:[...clean,...ori],name=x=>x.name||(x.side?x.side+'p'+(x.k==='h265'?' HEVC':''):'');
   if(!pick.length&&!marked.length)throw fail('photo');
-  return {id:n.noteId||((r.url||'').match(/[0-9a-f]{24}/)||[''])[0],title:n.title||n.desc,author:n.user&&(n.user.nickName||n.user.nickname),groups:pick.map(x=>x.urls),marked:marked.map(x=>x.urls),names:pick.map(name),low:marked.map(name),no1080:hd&&!clean.some(x=>tier(x)===0)&&`1080p 없음 (${[...new Set(all.map(x=>`${x.side||'?'}p ${x.k} ${x.t}`))].slice(0,6).join(', ')||'목록 없음'}${login?' · 로그인 요구':''})`,ref:'https://www.xiaohongshu.com/'};
+  return {id:n.noteId||((r.url||'').match(/[0-9a-f]{24}/)||[''])[0],title:n.title||n.desc,author:n.user&&(n.user.nickName||n.user.nickname),groups:pick.map(x=>x.urls),marked:marked.map(x=>x.urls),names:pick.map(name),low:marked.map(name),no1080:hd&&!clean.some(x=>tier(x)===0)&&`1080p 없음 (${[...new Set(all.map(x=>`${x.side||'?'}p ${x.k} ${x.t}`))].slice(0,6).join(', ')||'목록 없음'}${tried.map((t,i)=>` · ${i+1}) ${t}`).join('')})`,ref:'https://www.xiaohongshu.com/'};
 }
 
 /* 진행 */
