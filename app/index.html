@@ -44,6 +44,7 @@ button:disabled{opacity:.5}.go{background:var(--pink);border-color:var(--pink);c
 .item .u{white-space:normal;overflow:visible;overflow-wrap:anywhere;line-height:1.5}
 .item .u{display:flex;align-items:center;padding:0;font-size:min(13px,3.45vw)}.item .u .tag{flex:none;font-size:11px;padding:0 5px;margin-right:5px}.item .u span{letter-spacing:-.01em}.item .u span{overflow-wrap:anywhere}
 .item .cp{flex:none;min-height:32px;margin:4px 0 4px 6px;padding:0 7px;border-radius:9px;font-size:12px;color:var(--ink)}.cp.on{color:var(--ok);border-color:var(--ok)}
+#speed{margin-top:12px;min-height:40px;font-size:13px;color:var(--mute)}.log pre{margin:0;font:12px/1.7 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}.log .two{display:flex;gap:10px;margin:12px 20px 18px}.log .two button{flex:1}
 .ttl{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 8px}header #ver{min-height:44px;padding:0 4px;border:0;color:#6cb0ff;font-size:15px;text-decoration:underline;text-underline-offset:3px}
 dialog.log{width:min(420px,92vw);max-height:82vh;padding:0;overflow:hidden}dialog.log[open]{display:flex;flex-direction:column}
 .log h2{font-size:18px;margin:0;padding:18px 20px 12px}.log .body{display:block;overflow-y:auto;padding:0 20px 4px;overscroll-behavior:contain}.log h3{font-size:15px;margin:0 0 2px}.log h3 span{font-weight:400;font-size:13px;color:var(--mute);margin-left:6px}
@@ -67,7 +68,7 @@ dialog.log{width:min(420px,92vw);max-height:82vh;padding:0;overflow:hidden}dialo
     <div class="top" id="top" hidden><p id="msg" role="status"></p><button id="pause">전체 일시정지</button></div>
     <button class="go" id="again" hidden>실패한 영상 모두 재시도</button>
     <ul id="list"></ul>
-    <p class="note">받은 영상은 갤러리의 "일괄다운로드" 앨범에 저장돼요. <span id="bg">다 받을 때까지 앱을 켜 두세요.</span> 본인 영상이나 허락받은 영상만 받아 주세요.</p>
+    <p class="note">받은 영상은 갤러리의 "일괄다운로드" 앨범에 저장돼요. <span id="bg">다 받을 때까지 앱을 켜 두세요.</span> 본인 영상이나 허락받은 영상만 받아 주세요.<br><button id="speed" hidden>샤오홍슈 속도 검사</button></p>
   </div>
 </div>
 <script>
@@ -255,14 +256,14 @@ async function xhs(url,hd){
   const st=(n.video&&n.video.media&&n.video.media.stream)||{};
   const all=[...(st.h265||[]).map(x=>({...x,v5:1})),...(st.h264||[])].map(x=>{
     const t=+x.streamType||+((/[_/](\d{2,3})(?:\.mp4|\/)/.exec(x.masterUrl||'')||[])[1]||0),w=[259,309].includes(t)||/[_/](259|309)(\.mp4|\/)/.test(x.masterUrl||'')||/(^|_)WM(_|$)/i.test(x.streamDesc||'');
-    return {rate:x.avgBitrate||x.size||0,urls:secure([x.masterUrl,...(x.backupUrls||[])]),rank:w?3:[258,301].includes(t)?0:x.v5?1:3};
+    return {info:`${x.v5?'h265':'h264'} ${x.height||'?'}p ${x.size?mb(x.size):''} ${t||''}`,rate:x.avgBitrate||x.size||0,urls:secure([x.masterUrl,...(x.backupUrls||[])]),rank:w?3:[258,301].includes(t)?0:x.v5?1:3};
   }).filter(x=>x.urls.length).sort((a,b)=>a.rank-b.rank||(hd?b.rate-a.rate:a.rate-b.rate));
   // 원본은 어느 서버에나 같은 이름으로 있다. 이 휴대폰에 알려 준 서버도 후보에 넣고, 앱이 재 보고 빠른 곳을 고른다
   const hosts=[...new Set(['bd','hw','qc','al'].map(h=>`sns-video-${h}.xhscdn.com`).concat(all.flatMap(x=>x.urls).map(u=>u.split('/')[2]).filter(h=>/^sns-[\w-]+\.(xhscdn|rednotecdn)\.com$/.test(h))))].slice(0,7);
   const ori=key?[hosts.map(h=>`https://${h}/${key.replace(/^\//,'')}`)]:[],pickRank=k=>all.filter(x=>x.rank===k).map(x=>x.urls);
   const groups=[...(hd?[...ori,...pickRank(0)]:[...pickRank(0),...ori]),...pickRank(1)].slice(0,6),marked=pickRank(3).slice(0,3);
   if(!groups.length&&!marked.length)throw fail('photo');
-  return {id:n.noteId||((r.url||'').match(/[0-9a-f]{24}/)||[''])[0],title:n.title||n.desc,author:n.user&&(n.user.nickName||n.user.nickname),groups,marked,noOri:hd&&!key,ref:'https://www.xiaohongshu.com/'};
+  return {id:n.noteId||((r.url||'').match(/[0-9a-f]{24}/)||[''])[0],title:n.title||n.desc,author:n.user&&(n.user.nickName||n.user.nickname),groups,marked,ori,all,noOri:hd&&!key,ref:'https://www.xiaohongshu.com/'};
 }
 
 /* 진행 */
@@ -374,6 +375,34 @@ $('#list').onclick=e=>{
   if(a==='play')N.play(x.uri);
   if(a==='stop'){if(x.s==='run'){x.halt='one';N.halt(x.key);draw(x)}else if(x.s==='wait')set(x,{s:'stop'})}
   if(a==='go'){set(x,{s:'wait',force:true,tries:0,why:''});pump()}
+};
+/* 속도 검사: 서버와 파일마다 잠깐씩만 받아 보고 버린다. 갤러리에는 아무것도 저장하지 않는다 */
+async function trial(url,lines,ref){
+  const key='speed'+(++seq),t0=Date.now();let first=0,got=0,last=0,over=false;
+  const stop=()=>{if(!over){over=true;N.halt(key)}},timer=setTimeout(stop,4500);
+  const res=await call(id=>N.download3(id,key,JSON.stringify([[url]]),'speed.mp4',ref,'','',lines),v=>{if(!first)first=Date.now();got=v.got;last=Date.now();if(got>12e6)stop()});
+  clearTimeout(timer);N.drop(key);
+  if(!got)return res.error&&!over?'실패 '+String(res.error).slice(0,60):'응답 없음';
+  return `${per(got/Math.max(1,last-t0)*1000)} (첫 응답 ${((first-t0)/1000).toFixed(1)}초)`;
+}
+$('#speed').hidden=V<7;
+$('#speed').onclick=async()=>{
+  if(left())return toast('받는 중에는 검사할 수 없어요');if($('dialog'))return;
+  const link=parse().find(u=>site(u)[1]==='xhs');if(!link)return toast('샤오홍슈 주소를 하나 넣고 눌러 주세요');
+  const d=document.createElement('dialog');d.className='log';d.innerHTML='<h2>속도 검사</h2><div class="body"><pre></pre></div><div class="two"><button>복사</button><button>닫기</button></div>';
+  const out=d.querySelector('pre'),[cp,x]=d.querySelectorAll('button');let off=false,text='';
+  const say=t=>{text+=t+'\n';out.textContent=text;const b=d.querySelector('.body');b.scrollTop=b.scrollHeight};
+  cp.onclick=()=>N.copy(text);x.onclick=()=>d.close();d.onclose=()=>{off=true;d.remove();N.keepOn(false)};document.body.append(d);d.showModal();N.keepOn(true);
+  try{
+    say(link);const v=await xhs(link,true),name=u=>u.split('/')[2].replace(/\.xhscdn\.com$/,'').replace(/^sns-/,''),list=[];
+    list.push(['인터넷 기준 (Cloudflare)','https://speed.cloudflare.com/__down?bytes=40000000',1,'']);
+    for(const u of v.ori[0]||[])list.push(['원본 '+name(u)+' 1줄',u,1,v.ref]);
+    if(v.ori[0]){list.push(['원본 '+name(v.ori[0][0])+' 6줄',v.ori[0][0],6,v.ref]);list.push(['원본 '+name(v.ori[0][0])+' 1줄 (출처 표시 없이)',v.ori[0][0],1,''])}
+    else say('원본 정보 없음');
+    for(const a of v.all.slice(0,5))for(const u of a.urls.slice(0,2))list.push([`변환 ${a.info} ${name(u)} 1줄`,u,1,v.ref]);
+    for(const [n,u,l,ref] of list.slice(0,18)){if(off)return;const t=await trial(u,l,ref);if(off)return;say(`${n}\n  → ${t}`)}
+    say('검사가 끝났어요. 이 화면을 캡처하거나 복사해서 보내 주세요.');
+  }catch(e){say('검사하지 못했어요: '+e.message.slice(0,200))}
 };
 let tt;
 function toast(t){let d=$('.toast');if(!d){d=document.createElement('div');d.className='toast';d.setAttribute('role','status');document.body.append(d)}d.textContent=t;d.hidden=false;clearTimeout(tt);tt=setTimeout(()=>d.hidden=true,1800)}
