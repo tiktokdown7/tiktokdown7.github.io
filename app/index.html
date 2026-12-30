@@ -48,6 +48,7 @@ button:disabled{opacity:.5}.go{background:var(--pink);border-color:var(--pink);c
 dialog.log{width:min(420px,92vw);max-height:82vh;padding:0;overflow:hidden}dialog.log[open]{display:flex;flex-direction:column}
 .log h2{font-size:18px;margin:0;padding:18px 20px 12px}.log .body{display:block;overflow-y:auto;padding:0 20px 4px;overscroll-behavior:contain}.log h3{font-size:15px;margin:0 0 2px}.log h3 span{font-weight:400;font-size:13px;color:var(--mute);margin-left:6px}
 .log ul{margin:0 0 16px;padding-left:18px;font-size:14px;color:#d5d5dc;word-break:keep-all}.log>button{flex:none;margin:12px 20px 18px}
+.item .why.info{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 </style>
 </head>
 <body>
@@ -384,7 +385,7 @@ function tell(on){
 }
 let ran=0,since=0;   // 실제로 받은 시간만 센다. 일시정지한 동안은 빼고
 function show(x){x.drawn=Date.now();x.why=`${mb(x.got)} / ${mb(x.total)}`+((x.log||[]).length>1?' · '+per(pace(x))+eta(x.total-x.got,pace(x)):'');draw(x)}
-const took=(x,r)=>{const f=x.from,t=f&&Date.now()-f[0],n=f&&(r.size||0)-f[1];return t>300&&n>3e5?` · 평균 ${per(n/t*1000)}`+(/^sns-/.test(r.via||'')?` (${r.via.replace(/^sns-(video-)?|\..*$/g,'')})`:''):''};
+const took=(x,r)=>{const f=x.from,t=f&&Date.now()-f[0],n=f&&(r.size||0)-f[1];return t>300&&n>3e5?` · 평균 ${per(n/t*1000)}`:''};
 setInterval(()=>{const l=live().filter(x=>x.log&&x.log.length&&!x.halt);l.forEach(x=>{if(Date.now()-(x.drawn||0)>900)show(x)});if(live().length)sum()},1000);
 const set=(x,o)=>{Object.assign(x,o);draw(x);sum()};
 async function one(x){
@@ -406,7 +407,7 @@ async function one(x){
       if(!x.logo&&d.groups.length)r=await get(d.groups);
       if((!r||r.error)&&spare.length&&!x.halt){x.logo=true;x.pct=0;r=await get(spare)}
       r=r||{stopped:true};
-      if(r.done)return set(x,{s:'ok',uri:r.uri,why:(((x.logo?d.low:d.names)||[])[r.group]?((x.logo?d.low:d.names)[r.group]+' · '):'')+mb(r.size||0)+` · ${span((x.ms||0)+Date.now()-t0)} 걸림`+took(x,r)+(x.logo?' · 로고 없는 파일이 없어서 로고가 있는 영상으로 받았어요':'')+(d.no1080?' · '+d.no1080:'')});
+      if(r.done)return set(x,{s:'ok',uri:r.uri,why:[((x.logo?d.low:d.names)||[])[r.group],x.logo?'로고 있음':''].filter(Boolean).map(t=>t+' · ').join('')+mb(r.size||0)+` · ${span((x.ms||0)+Date.now()-t0)} 걸림`+took(x,r)});
       if(!r.stopped){x.d=null;x.pct=0;x.logo=false;throw fail('dl',r.error)}
     }
     set(x,{s:x.halt==='all'?'wait':'stop',halt:''});
