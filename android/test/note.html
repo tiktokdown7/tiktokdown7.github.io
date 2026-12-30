@@ -1,0 +1,6 @@
+<!DOCTYPE html><meta charset="utf-8"><title>note</title><script>
+// 샤오홍슈 PC 페이지처럼 처음에는 720p 만, 2초 뒤에는 1080p 도 알려 준다. 값은 Vue 의 ref 모양으로 감싸 둔다
+const f=(t,w,h,d)=>({streamType:t,width:w,height:h,size:w*1000,streamDesc:d,masterUrl:'http://sns-video-hw.xhscdn.com/'+t+'.mp4'});
+window.__INITIAL_STATE__={note:{firstNoteId:{__v_isRef:true,value:'n1'},noteDetailMap:{__v_isRef:true,value:{n1:{note:{noteId:'n1',type:'video',title:'t',user:{nickname:'u'},video:{media:{stream:{h264:[f(258,720,1280,'X264_MP4')]}}}}}}}}};
+setTimeout(()=>{__INITIAL_STATE__.note.noteDetailMap.value.n1.note.video.media.stream={h264:[f(258,720,1280,'X264_MP4'),f(259,1080,1920,'WM_X264_MP4')],h265:[f(114,1080,1920,'X265_MP4')]}},2000);
+</script>

@@ -98,7 +98,7 @@ public class MainActivity extends Activity {
   }
 
   public class Bridge {
-    @JavascriptInterface public int version() { return 7; }
+    @JavascriptInterface public int version() { return 8; }
     /** 받는 동안 true. 다른 앱을 쓰거나 화면을 꺼도 계속 받게 한다. */
     @JavascriptInterface public void work(boolean on, int done, int total) { runOnUiThread(() -> MainActivity.this.work(on, done, total)); }
     /** 입력칸 내용. 웹 저장소는 앱이 갑자기 꺼지면 늦게 적힐 수 있어 따로 둔다. 저장한 적이 없으면 null. */
@@ -123,6 +123,8 @@ public class MainActivity extends Activity {
     @JavascriptInterface public void page(String id, String url) { page2(id, url, false, 15000); }
     @JavascriptInterface public void page2(String id, String url, boolean desktop, int ms) { page3(id, url, desktop, ms, "__INITIAL_STATE__|playAddr", false); }
     @JavascriptInterface public void page3(String id, String url, boolean desktop, int ms, String need, boolean play) { runOnUiThread(() -> readPage(id, url, desktop, ms, need, play)); }
+    /** 페이지를 열어 두고 js(마지막인지) 가 null 이 아닌 값을 줄 때까지 0.5초마다 물어본다. */
+    @JavascriptInterface public void page4(String id, String url, String ua, int ms, String js) { runOnUiThread(() -> watchPage(id, url, ua, ms, js)); }
     @JavascriptInterface public void download(String id, String groups, String name, String referer) { download2(id, groups, name, referer, "", ""); }
     @JavascriptInterface public void download2(String id, String groups, String name, String referer, String cookie, String ua) { download3(id, id, groups, name, referer, cookie, ua, 4); }
     /** 같은 key 로 다시 부르면 받던 곳부터 잇는다. */
@@ -202,6 +204,30 @@ public class MainActivity extends Activity {
     } }, 900);
   }
 
+  /** 페이지가 나중에 채우는 정보까지 읽는다. 이 창에도 Native 는 연결하지 않는다. */
+  void watchPage(String id, String url, String ua, int ms, String js) {
+    final WebView w = new Page(); WebSettings s = w.getSettings();
+    s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setBlockNetworkImage(true); s.setMediaPlaybackRequiresUserGesture(true);
+    if (!ua.isEmpty()) s.setUserAgentString(ua);
+    s.setUseWideViewPort(true); s.setLoadWithOverviewMode(true);
+    w.setWebViewClient(new WebViewClient() {
+      @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !"https".equals(r.getUrl().getScheme()) || !site(String.valueOf(r.getUrl().getHost())); }
+    });
+    final ViewGroup box = (ViewGroup) web.getParent();
+    box.addView(w, 0, new ViewGroup.LayoutParams(1280, 1280));
+    w.loadUrl(url.replaceFirst("^http:", "https:"));
+    final long end = System.currentTimeMillis() + ms;
+    web.postDelayed(new Runnable() { public void run() {
+      if (isDestroyed()) return;
+      final boolean last = System.currentTimeMillis() > end;
+      w.evaluateJavascript("(" + js + ")(" + last + ")", v -> {
+        boolean ok = v != null && !v.equals("null");
+        if (ok || last) { box.removeView(w); w.destroy(); emit(id, ok ? "{\"value\":" + v + "}" : "{\"error\":\"timeout\"}"); }
+        else web.postDelayed(this, 500);
+      });
+    } }, 700);
+  }
+
   JSONObject save(String id, String key, Getter t, JSONArray groups, String name, String referer, String cookie, String ua, int lines) throws Exception {
     String err = "no url";
     for (; t.group < groups.length(); t.group++) {
@@ -215,7 +241,7 @@ public class MainActivity extends Activity {
           if (!cookie.isEmpty() && new URL(u).getHost().endsWith(".tiktok.com")) { c.setRequestProperty("Cookie", cookie); if (!ua.isEmpty()) c.setRequestProperty("User-Agent", ua); }
           return c;
         }, (n, total) -> { if (total > 0) emit(id, obj("got", n, "total", total)); });
-        JSONObject r = publish(t.file, name).put("via", t.via());
+        JSONObject r = publish(t.file, name).put("via", t.via()).put("group", t.group);
         tasks.remove(key, t); t.file.delete(); return r;
       } catch (Exception e) {
         if (t.stop) return obj("stopped", true);
