@@ -63,7 +63,7 @@ final class Screen {
         moved = System.currentTimeMillis();
         if (i.size > 0 && i.presentationTimeUs >= next) {
           Bitmap b; Image g = c.getOutputImage(k); if (g == null) return -1;
-          b = gray(g); g.close(); c.releaseOutputBuffer(k, false);
+          b = gray(g, seen > 3 && spent / seen > 450 ? 540 : 720); g.close(); c.releaseOutputBuffer(k, false);
           look(b, turn, i.presentationTimeUs, all); next = i.presentationTimeUs + pace(i.presentationTimeUs, all, gap) - 20_000; if (spent > 300_000) break; moved = System.currentTimeMillis();
         } else c.releaseOutputBuffer(k, false);
         if ((i.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0 || i.presentationTimeUs > LIMIT) break;
@@ -72,10 +72,10 @@ final class Screen {
     } finally { x.release(); if (c != null) { try { c.stop(); } catch (RuntimeException e) { } c.release(); } }
   }
 
-  /** 밝기만으로 그림을 만든다. 짧은 쪽을 540 안팎으로 줄여 빠르게 읽는다 */
-  static Bitmap gray(Image g) {
+  /** 밝기만으로 그림을 만든다. 짧은 쪽을 720(느린 휴대폰은 540) 안팎으로 줄여 빠르게 읽는다 */
+  static Bitmap gray(Image g, float side) {
     Rect r = g.getCropRect(); Image.Plane p = g.getPlanes()[0]; ByteBuffer b = p.getBuffer(); int row = p.getRowStride(), px = p.getPixelStride(), high = px - 1;   // 10비트 영상은 두 바이트 가운데 윗자리만 쓴다
-    float s = Math.max(1, Math.min(r.width(), r.height()) / 540f); int w = (int) (r.width() / s), h = (int) (r.height() / s), base = b.position();
+    float s = Math.max(1, Math.min(r.width(), r.height()) / side); int w = (int) (r.width() / s), h = (int) (r.height() / s), base = b.position();
     int[] out = new int[w * h]; byte[] a = new byte[row], d = new byte[row]; boolean soft = s > 1.2f;
     for (int y = 0; y < h; y++) {
       int sy = r.top + (int) (y * s); line(b, base + sy * row, a); if (soft) line(b, base + Math.min(r.bottom - 1, sy + 1) * row, d);

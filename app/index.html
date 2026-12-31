@@ -551,14 +551,39 @@ function captions(frames){   // 장면마다 읽은 글자 -> 떠 있던 시간�
       const most=Math.max(...g.map(r=>size(r[0]))),v={};
       for(const [t,c] of g)if(size(t)>=most*.85){(v[t]=v[t]||[0,0])[0]+=.5+c/100;v[t][1]++}
       const t=Object.entries(v).sort((a,b)=>b[1][0]-a[1][0])[0],a=q.a+p*step;p+=g.length;
-      out.push({a,b:groups.length>1?a+g.length*step:q.b+step,t:t[0],sure:t[1][1]/g.length,mid:q.mid,h:q.h,c:Math.max(...g.map(r=>r[1])),n:g.length});
+      out.push({a,b:groups.length>1?a+g.length*step:q.b+step,t:t[0],sure:t[1][1]/g.length,mid:q.mid,h:q.h,c:Math.max(...g.map(r=>r[1])),n:g.length,v:Object.entries(v).map(([t,x])=>[t,x[1]])});
     }
   }
   return out.filter(q=>!/^@|^(tiktok|抖音|小红书|instagram|kwai|快手)/i.test(q.t)&&!/^(抖音号|小红书号)/.test(q.t)).map(q=>({...q,still:q.b-q.a>Math.max(9000,last*.4)}));
 }
-const heads=t=>/^[\s"“'‘(]*/.exec(t)[0];
+// 두 글자가 비슷하게 들리나. 비슷하면 받아쓰기가 틀린 것이고, 전혀 다르면 화면 글자를 잘못 읽은 것이다
+const JA=['ㄱㄲㅋ','ㄷㄸㅌ','ㅂㅃㅍ','ㅅㅆ','ㅈㅉㅊ','ㅇㅎ'],JO='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ',MO=['ㅐㅔㅒㅖㅢ','ㅡㅣ','ㅚㅙㅞ','ㅗㅓㅜㅡ','ㅛㅕㅠ','ㅟㅢㅣ'],JU='ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ';
+const END=['','ㄱ','ㄱ','ㄱ','ㄴ','ㄴ','ㄴ','ㄷ','ㄹ','ㄱ','ㅁ','ㄹ','ㄹ','ㄹ','ㅂ','ㄹ','ㅁ','ㅂ','ㅂ','ㄷ','ㄷ','ㅇ','ㄷ','ㄷ','ㄱ','ㄷ','ㅂ','ㄷ'];
+function alike(a,b){
+  const x=a.charCodeAt(0)-44032,y=b.charCodeAt(0)-44032;if(x<0||y<0||x>11171||y>11171)return true;
+  const same=(p,q,g)=>p===q||g.some(s=>s.includes(p)&&s.includes(q));
+  return same(JO[x/588|0],JO[y/588|0],JA)&&same(JU[(x%588)/28|0],JU[(y%588)/28|0],MO)&&END[x%28]===END[y%28];
+}
+/* 화면에서 읽은 자막 한 줄을 같은 곳의 말소리와 글자마다 맞대어, 잘못 읽은 글자와 빠진 띄어쓰기를 바로잡는다 */
+function weld(cap,raw,tight,sure,weak){
+  const C=[],R=[];[...cap].forEach((c,i)=>{for(const d of bare(c))C.push([d,i])});[...raw].forEach((c,i)=>{for(const d of bare(c))R.push([d,i])});
+  const n=C.length,m=R.length,D=Array.from({length:n+1},(_,i)=>{const l=new Uint16Array(m+1);l[0]=i;return l});for(let j=0;j<=m;j++)D[0][j]=j;
+  for(let i=1;i<=n;i++)for(let j=1;j<=m;j++)D[i][j]=Math.min(D[i-1][j-1]+(C[i-1][0]!==R[j-1][0]),D[i-1][j]+1,D[i][j-1]+1);
+  const to=Array(n).fill(-1);for(let i=n,j=m;i&&j;){if(D[i][j]===D[i-1][j-1]+(C[i-1][0]!==R[j-1][0]))to[--i]=--j;else if(D[i][j]===D[i-1][j]+1)i--;else j--}
+  const ok=i=>i<0||i>=n||to[i]>=0&&C[i][0]===R[to[i]][0],ch=[...cap],src=[...raw],odd=[];
+  for(let i=0;i<n;i++){
+    const j=to[i];if(j<0||ok(i)||!ok(i-1)||!ok(i+1))continue;const a=C[i][0],b=R[j][0];
+    const slip=/\d/.test(a)&&/\d/.test(b)||tight&&weak||/[가-힣]/.test(a)&&/[가-힣]/.test(b)&&!alike(a,b)||/[0olㅣ]/.test(a)&&/[가-힣\u4e00-\u9fff]/.test(b)&&!/[영공일이십백천만억零一二三四五六七八九十百千万]/.test(b);
+    if(slip&&sure(R.slice(Math.max(0,j-1),j+2).map(x=>x[0]).join(''))){odd.push(i);ch[C[i][1]]=src[R[j][1]]}
+  }
+  const word=(j,k)=>{let q=0;for(;R[j]&&(!q||!/\s/.test(src.slice(Math.min(R[j][1],R[j-k][1])+1,Math.max(R[j][1],R[j-k][1])).join('')));j+=k)q++;return q};
+  if(!tight)for(let i=n;--i>0;){const a=to[i-1],b=to[i];if(a>=0&&b>0&&word(a,-1)>1&&word(b,1)>1&&a>=0&&b===a+1&&ok(i-1)&&ok(i)&&C[i][1]===C[i-1][1]+1&&/^\s+$/.test(src.slice(R[a][1]+1,R[b][1]).join('')))ch.splice(C[i][1],0,' ')}
+  // 중국어 자막에서 한 글자만 빠졌고 말소리에는 있으면 채운다
+  if(tight)for(let i=n;i--;){const j=to[i],k=i?to[i-1]:j-2;if(ok(i)&&(i?ok(i-1):j===1)&&j-k===2&&sure(R.slice(Math.max(0,j-2),j+1).map(x=>x[0]).join('')))ch.splice(C[i][1],0,src[R[j-1][1]])}
+  return [ch.join(''),odd.length>0];
+}
 /* segs: 받아쓴 글 {text,start,end(초)}. caps: captions() 결과. -> {text, share(말소리 가운데 화면 자막으로 쓴 몫), used, odd} */
-function mix(segs,caps,lang,dots){
+function mix(segs,caps,lang,dots,twice){
   const tight=/^(zh|ja|yue)$/.test(lang),N=[];let S='';
   for(const s of segs){
     if(S)S+=!dots?'\n':tight?'':' ';const base=S.length,len=s.text.length||1;S+=s.text;
@@ -568,12 +593,12 @@ function mix(segs,caps,lang,dots){
   for(const c of [...caps].sort((a,b)=>a.a-b.a)){
     const k=[...bare(c.t)],m=k.length;if(!m||m<2&&!tight)continue;
     while(lo<N.length&&N[lo][2]<c.a-60000)lo++;
-    let i0=N.findIndex(x=>x[2]>=c.a-2500),i1=N.length;for(let i=N.length;i--&&N[i][2]>c.b+2500;)i1=i;
+    let i0=N.findIndex(x=>x[2]>=c.a-6000),i1=N.length;for(let i=N.length;i--&&N[i][2]>c.b+6000;)i1=i;
     if(i0<0||i1<=i0)continue;
     // 자막 전체와 말소리 일부를 맞댄다
     let p=Array(i1-i0+1).fill(0),from=p.map((_,j)=>j);
     for(let i=1;i<=m;i++){const q=[i],g=[0];for(let j=1;j<p.length;j++){const s=p[j-1]+(k[i-1]!==N[i0+j-1][0]),u=p[j]+1,l=q[j-1]+1;if(s<=u&&s<=l){q[j]=s;g[j]=from[j-1]}else if(u<=l){q[j]=u;g[j]=from[j]}else{q[j]=l;g[j]=g[j-1]}}p=q;from=g}
-    let best=-1,cost=1e9;for(let j=1;j<p.length;j++){const e=p[j]+Math.abs(N[i0+j-1][2]-c.b)/1e5;if(e<cost&&j>from[j]){cost=e;best=j}}
+    let best=-1,cost=1e9;for(let j=1;j<p.length;j++){const e=p[j]+Math.abs(N[i0+j-1][2]-c.b)/1e5;if(e<cost+2e-2&&j>from[j]&&(e<cost||p[j]===p[best]&&j===best+1)){cost=e;best=j}}
     if(best<0)continue;const d=p[best],sim=1-d/m;
     if(sim>=(m<4?.99:m<7?.7:.58))put.push({c,s:i0+from[best],e:i0+best,w:m-d*1.2,d});
   }
@@ -583,8 +608,14 @@ function mix(segs,caps,lang,dots){
   let k=T.reduce((b,t,i)=>b<0||t[0]>T[b][0]?i:b,-1);const got=[];for(;k>=0;k=T[k][1])got.unshift(put[k]);
   if(!got.length)return {text:S,share:0,used:[],odd:[]};
   const med=l=>l.sort((a,b)=>a-b)[l.length>>1],move=got.filter(g=>!g.c.still),mid=med((move.length?move:got).map(g=>g.c.mid)),h=med((move.length?move:got).map(g=>g.c.h));
+  let odd=[];
+  for(const g of got){   // 여러 번 읽은 것 가운데 말소리와 가장 가까운 것을 고르고, 글자마다 맞댄다
+    const raw=S.slice(N[g.s][1],N[g.e-1][1]+1),k=bare(raw),top=Math.max(1,...g.c.v.map(v=>v[1])),l=g.c.v.filter(v=>v[1]>=top*.3).map(v=>[v[0],far(bare(v[0]),k),v[1]]).sort((a,b)=>a[1]-b[1]||b[2]-a[2]);
+    const first=(l[0]?l[0][0]:g.c.t).replace(/^[「『\[(【|·.,\-~]+(?![^「『\[(【]*[」』\])】])/,'').trim(),[t,fixed]=weld(first,raw,tight,x=>!twice||twice.includes(x),g.c.n<2);
+    g.t=t;const d=far(bare(t),k);if(fixed)odd.push([t,first]);else if(d>=2&&d/size(t)>.22||tight&&d)odd.push([t,raw.trim()]);
+  }
   const share=got.reduce((n,g)=>n+g.e-g.s,0)/N.length,used=new Set(got.map(g=>g.c)),band=caps.filter(c=>!used.has(c)&&!c.still&&Math.abs(c.mid-mid)<55&&c.h>h*.65&&c.h<h*1.5&&c.n>1);
-  let out='',at=0,prev=null,odd=[];
+  let out='',at=0,prev=null;
   const fill=(raw,l,r)=>{   // 두 자막 사이에 남은 말소리
     const n=size(raw),full=share>.55&&l&&r;
     if(share>.55){
@@ -601,8 +632,7 @@ function mix(segs,caps,lang,dots){
     if(prev&&!/\s$/.test(gap)&&!/[\p{L}\p{N}]$/u.test(gap)&&!(tight&&gap))gap+=' ';
     // 앞 자막에 이미 마침표가 있으면 두 번 찍지 않는다
     if(/[.?!,。？！，…]$/.test(out))gap=gap.replace(/^[.?!,。？！，…]+/,'');
-    out+=gap+g.c.t.trim();at=N[g.e-1][1]+1;prev={e:g.e,c:g.c};
-    if(g.d>=2&&g.d/size(g.c.t)>.22||g.c.sure<.5&&g.d)odd.push([g.c.t.trim(),S.slice(a,at).trim()]);
+    out+=gap+g.t;at=N[g.e-1][1]+1;prev={e:g.e,c:g.c};
   }
   let tail=fill(S.slice(at),prev.c,null);if(/[.?!,。？！，…]$/.test(out))tail=tail.replace(/^[.?!,。？！，…]+/,'');out+=tail;
   return {text:out.replace(/[ \t]{2,}/g,' ').replace(/ ?\n ?/g,'\n'),share,used:[...used],odd};
@@ -659,7 +689,7 @@ async function hear(y){
     // 말과 다른 글자의 자막(중국말 영상에 한글 자막 등)은 많이 나온 쪽을 본다
     const type=t=>/[가-힣]/.test(t)?'ko':/[\u3040-\u30ff]/.test(t)?'ja':/[\u4e00-\u9fff]/.test(t)?'zh':'en',caps=l==='ja'?[]:captions(film),end=film.length?film[film.length-1][0]:0;
     let text=all.length?lines(all,l):'',how='',more=null,chk=ask2;
-    const m=all.length&&caps.length?mix(all,caps,l,dotted(all)):null;
+    const m=all.length&&caps.length?mix(all,caps,l,dotted(all),bare(B.map(b=>b.segments.map(x=>x.text).join(' ')).join(' '))):null;
     if(m&&m.share>=.12){text=tidy(m.text);how=m.share>.55?'화면 자막으로 적었어요':'화면 자막이 있는 곳은 자막대로 적었어요';chk=[...m.odd,...ask2.filter(([p])=>text.includes(p)&&!m.used.some(c=>bare(c.t).includes(bare(p))))]}
     else{
       const say=type(text||'가'),main=l==='ko'||l==='zh'||l==='yue'?(l==='ko'?'ko':'zh'):l;

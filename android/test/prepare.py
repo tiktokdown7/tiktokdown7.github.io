@@ -44,12 +44,13 @@ import urllib.request, tarfile
 B = 'https://huggingface.co/datasets/google/fleurs/resolve/main/data/ko_kr/'
 ask = lambda u: urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'ilgwal-test'}), timeout=60)
 tsv = {l.split('\t')[1]: l.split('\t')[2] for l in ask(B + 'test.tsv').read().decode().splitlines() if l.count('\t') > 2}
-ref, k = [], 0
+ref, old, k = [], [], 0
 with ask(B + 'audio/test.tar.gz') as x:
     T = tarfile.open(fileobj=x, mode='r|gz')
     for m in T:
         f = m.name.split('/')[-1]
-        if f in tsv and tsv[f] not in ref:
+        if f in tsv and tsv[f] not in ref and tsv[f] not in old:
+            if len(old) < 6: old.append(tsv[f]); continue   # 규칙을 만들 때 쓴 문장은 빼고 처음 보는 문장으로 잰다
             open(f'/tmp/v{k}.wav', 'wb').write(T.extractfile(m).read()); ref.append(tsv[f]); k += 1
             if k == 6: break
 # 화면에는 정답 글을 짧게 나눠 자막으로 띄우고, 자막이 아닌 제목과 아이디도 함께 띄운다. 네 번째 문장은 자막 없이 소리만 둔다
