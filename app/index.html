@@ -485,19 +485,45 @@ $('#list').onclick=e=>{
 };
 /* 자막 다운: 영상을 받아 말소리만 꺼내고, 쉬는 곳에서 나눈 조각마다 두 번씩 받아쓴다. 두 번이 서로 다른 낱말은 확인해 보라고 알려 준다 */
 let said=[],hearing=false,sbatch=0;
+/* 인스타그램: 로그인하지 않은 사람에게도 열리는 공개 페이지만 본다 */
+const DESK='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const igCode=t=>{let s=String(t||'');for(let i=0;i<2;i++)try{s=decodeURIComponent(s)}catch(e){break}return (/\/(?:p|reels?|tv)\/([\w-]{8,})/.exec(s.replace(/\/share\/(?:p|reels?|tv)\/[\w-]+/g,'').replace(/\\+\//g,'/'))||[])[1]};
+async function igFind(url){   // 공유 링크(/share/...) 뒤에 숨은 진짜 영상 주소
+  let c=igCode(url);if(c)return c;
+  const r=await http(url,{stop:'/(?:p|reels?|tv)/[\\w-]{8,}/?(?:\\?|$)|%2F(?:p|reels?|tv)%2F[\\w-]{8,}'}).catch(()=>({}));
+  const own=b=>{const t=String(b||'');return igCode((/<meta[^>]+og:url[^>]*>/i.exec(t)||/<link[^>]+canonical[^>]*>/i.exec(t)||/instagram:\/\/[^"'<\s]*/.exec(t)||[])[0])};
+  if(c=(/\/share\//.test(r.url||'/share/')?'':igCode(r.url))||own(r.body))return c;
+  const look=String(last=>{const u=location.href,h=document.head?document.head.innerHTML:'';if(!/\/share\//.test(u)&&/(\/|%2F)(p|reels?|tv)(\/|%2F)[\w-]{8,}/.test(u))return {url:u};return /og:url|canonical/.test(h)&&/\/(p|reels?|tv)\/[\w-]{8,}/.test(h)||last?{url:u,body:h.slice(0,3e5)}:null});
+  for(const ua of ['',DESK]){const p=(await call(id=>N.page4(id,url,ua,8000,look))).value||{};if(c=(/\/share\//.test(p.url||'/share/')?'':igCode(p.url))||own(p.body))return c}
+}
+function igRead(body,code){
+  const t=String(body||'').replace(/\\+u0026/g,'&').replace(/\\+\//g,'/').replace(/\\+"/g,'"').replace(/&amp;/g,'&').replace(/&quot;/g,'"'),at=[...t.matchAll(new RegExp('"(?:short)?code":"'+code+'"','g'))].map(m=>m.index);
+  // 페이지에 다른 영상도 있을 수 있어, 이 영상의 이름표와 가장 가까운 주소를 쓴다
+  const l=[...t.matchAll(/"video_url":"(https:[^"]+)"|"video_versions":\[.{0,400}?"url":"(https:[^"]+)"|property="og:video(?::secure_url)?" content="(https:[^"]+)"/g)].map(m=>[at.length?Math.min(...at.map(i=>Math.abs(i-m.index))):m.index,m[1]||m[2]||m[3]]).sort((a,b)=>a[0]-b[0])[0];
+  return l&&{id:code,title:'',author:(/"username":"([\w.]+)"/.exec(t)||[])[1],groups:[secure([l[1]])],ref:'https://www.instagram.com/'};
+}
+function igTracks(list,code){   // 화면과 소리가 따로 오는 영상
+  const kind=u=>{let t='';try{t=atob(decodeURIComponent((/[?&]efg=([^&]+)/.exec(u)||[])[1]||'').replace(/-/g,'+').replace(/_/g,'/'))}catch(e){}return /audio/i.test(t)?'a':/progressive/i.test(t)?'p':/dash|video/i.test(t)?'v':''};
+  const l=[...new Map(list.map(u=>u.replace(/&?\b(?:bytestart|byteend)=\d+/g,'').replace('?&','?')).map(u=>[u.split('?')[0],u])).values()],one=k=>l.find(u=>kind(u)===k),base={id:code,title:'',ref:'https://www.instagram.com/'};
+  if(one('p'))return {...base,groups:[secure([one('p')])]};
+  if(one('a'))return {...base,groups:[secure([one('v')||one('a')])],sound:one('v')?[secure([one('a')])]:null};
+}
 async function insta(url){
-  let code=(/\/(?:p|reels?|tv)\/([\w-]{5,})/.exec(url)||[])[1];
-  if(!code||/\/share\//.test(url)){const r=await http(url,{stop:'instagram\\.com/(?:[\\w.]+/)?(?:p|reel|tv)/[\\w-]{8,}'});code=(/instagram\.com\/(?:[\w.]+\/)?(?:p|reels?|tv)\/([\w-]{8,})/.exec(r.url||'')||[])[1]||code}
-  if(!code)throw fail('insta');
-  const at=`https://www.instagram.com/p/${code}/embed/captioned/`;
-  const read=body=>{
-    const t=String(body||'').replace(/\\+u0026/g,'&').replace(/\\+\//g,'/').replace(/\\+"/g,'"').replace(/&amp;/g,'&'),u=(/"video_url":"(https:[^"]+)"/.exec(t)||/"video_versions":\[.{0,400}?"url":"(https:[^"]+)"/.exec(t)||[])[1];
-    return u&&{id:code,title:'',author:(/"username":"([\w.]+)"/.exec(t)||[])[1],groups:[secure([u])],ref:'https://www.instagram.com/'};
-  };
-  let d=read((await http(at,{ref:'https://www.instagram.com/'})).body);
-  const look=String(last=>{const h=document.documentElement.innerHTML,v=document.querySelector('video'),s=v&&/^https:/.test(v.currentSrc||v.src)&&(v.currentSrc||v.src);if(s)return {body:JSON.stringify({video_url:s})};if(/video_url|video_versions/.test(h))return {body:h.slice(0,3e6)};return last?{body:''}:null});
-  for(const u of [at,`https://www.instagram.com/reel/${code}/`]){if(d)break;const p=await call(id=>N.page4(id,u,'',9000,look));d=read(p.value&&p.value.body)}
-  if(!d)throw fail('insta');return d;
+  const code=await igFind(url);if(!code)throw fail('igshare');
+  const embed=`https://www.instagram.com/p/${code}/embed/captioned/`,reel=`https://www.instagram.com/reel/${code}/`;let wall=0;
+  for(const u of [embed,reel]){const r=await http(u,{ref:'https://www.instagram.com/'}).catch(()=>({})),d=igRead(r.body,code);if(d)return d}
+  const look=String(last=>{
+    const h=document.documentElement.innerHTML,v=document.querySelector('video'),s=v&&/^https:/.test(v.currentSrc||v.src)&&(v.currentSrc||v.src),out={url:location.href};
+    if(v&&v.paused){v.muted=true;try{const p=v.play();p&&p.catch(()=>{})}catch(e){}}
+    if(s)return {...out,body:'"video_url":"'+s+'"'};
+    if(/video_url\\*":\\*"http|video_versions\\*":\s*\[\s*\{|og:video/.test(h))return {...out,body:h.slice(0,4e6)};
+    const l=performance.getEntriesByType('resource').map(e=>e.name).filter(u=>/^https:\/\/[^/]*(cdninstagram|fbcdn)[^?]*\.mp4/.test(u));
+    if(l.length>1&&v||last)return {...out,list:l.slice(0,40),body:''};
+    return /\/accounts\/login/.test(location.href)?out:null});
+  for(const [u,ua,ms] of [[embed,'',9000],[reel,DESK,12000],[reel,'',9000]]){
+    const p=(await call(id=>N.page4(id,u,ua,ms,look))).value||{},d=igRead(p.body,code)||igTracks(p.list||[],code);if(d)return d;if(/accounts(\/|%2F)login/.test(p.url||''))wall++;
+  }
+  throw fail(wall>1?'insta':'igvideo');
 }
 const NAME=l=>{try{return new Intl.DisplayNames(['ko'],{type:'language'}).of(l)}catch(e){return l}};
 // 받아쓰기 기계가 조용한 곳에서 지어내곤 하는 말. 한 번이라도 다르게 들렸으면 뺀다
@@ -648,7 +674,7 @@ function alone(caps,total){   // 말소리 없이 화면 자막만 쓸 때: 같�
   best=best.filter((c,i)=>!i||near(c.t,best[i-1].t)<.8);
   const on=best.reduce((n,c)=>n+c.b-c.a,0)/(total||1);return {text:best.map(c=>c.t).join('\n'),n:best.length,on,used:best};
 }
-const SWHY={insta:'인스타그램이 로그인 없이는 이 영상을 보여 주지 않았어요. 인스타그램 앱에서 영상을 저장한 뒤 "내 영상 고르기"로 해 보세요',mute:'이 영상에는 소리가 없어요',none:'말소리를 찾지 못했어요. 음악만 있는 영상일 수 있어요',quota:'오늘 쓸 수 있는 무료 받아쓰기 양을 다 썼어요. 내일 오전 9시 이후에 다시 해 주세요',ai:'받아쓰기 서버가 잠시 응답하지 않아요. 조금 뒤 다시 눌러 주세요'};
+const SWHY={igshare:'이 공유 링크에서 영상 주소를 찾지 못했어요. 인스타그램에서 영상의 "링크 복사"로 받은 주소를 넣어 보세요',igvideo:'인스타그램 페이지는 열렸는데 영상을 찾지 못했어요. 비공개 계정이거나 사진만 있는 글일 수 있어요',insta:'인스타그램이 로그인 없이는 이 영상을 보여 주지 않았어요. 인스타그램 앱에서 영상을 저장한 뒤 "내 영상 고르기"로 해 보세요',mute:'이 영상에는 소리가 없어요',none:'말소리를 찾지 못했어요. 음악만 있는 영상일 수 있어요',quota:'오늘 쓸 수 있는 무료 받아쓰기 양을 다 썼어요. 내일 오전 9시 이후에 다시 해 주세요',ai:'받아쓰기 서버가 잠시 응답하지 않아요. 조금 뒤 다시 눌러 주세요'};
 async function ask(y,n,q){
   let e='ai';
   for(let k=0;k<3;k++){
@@ -660,18 +686,19 @@ async function ask(y,n,q){
 async function hear(y){
   const mine=sbatch,put=o=>{Object.assign(y,o);if(mine===sbatch)paint(y)};put({s:'run',why:'영상 찾는 중'});
   try{
-    let got;
+    let got,shot=y.key;
     if(y.file)got=await call(id=>N.pick(id,y.key),v=>put({title:v.name||'내 영상',why:'소리 꺼내는 중'}));
     else{
       const k=site(y.url),d=k?await({tt:tiktok,dy:douyin,xhs})[k[1]](y.url,false):await insta(y.url);
       put({title:[d.author&&'@'+d.author,d.title].filter(Boolean).join(' · ')||'영상',why:'영상 받는 중'});
-      got=await call(id=>N.speech(id,y.key,JSON.stringify([...d.groups,...(d.marked||[])]),d.ref,d.cookie||'',d.ua||'',4),v=>{if(v.total){const p=Math.min(100,Math.round(v.got/v.total*100));put({why:`영상 받는 중 ${p}%`,pct:p*.4})}});
+      got=await call(id=>N.speech(id,y.key,JSON.stringify(d.sound||[...d.groups,...(d.marked||[])]),d.ref,d.cookie||'',d.ua||'',4),v=>{if(v.total){const p=Math.min(100,Math.round(v.got/v.total*100));put({why:`영상 받는 중 ${p}%`,pct:p*(d.sound?.1:.4)})}});
+      if(d.sound&&!got.stopped&&!got.error){const g=await call(id=>N.speech(id,y.key+'p',JSON.stringify(d.groups),d.ref,'','',4),v=>{if(v.total){const p=Math.min(100,Math.round(v.got/v.total*100));put({why:`영상 받는 중 ${p}%`,pct:10+p*.3})}});if(g.done)shot=y.key+'p'}
     }
     if(got.stopped)return y.file?drop(y):0;
     if(got.error)throw fail('dl',got.error);
     if(got.name)y.title=got.name;
     // 화면 글자는 소리와 함께 읽고 있다. 받아쓰기가 막혀도 화면 자막은 쓴다
-    let see=0,far0=0,done=0;const n=got.parts,part=()=>40+59*(V>11?((n?done/n/2:1)+see/100)/2:n?done/n/2:1);const eye=V>11?call(id=>N.screen(id,y.key),v=>{see=v.got;put({pct:part(),...(far0?{why:`화면 자막 읽는 중 ${see}%`}:{})})}):Promise.resolve({});
+    let see=0,far0=0,done=0;const n=got.parts,part=()=>40+59*(V>11?((n?done/n/2:1)+see/100)/2:n?done/n/2:1);const eye=V>11?call(id=>N.screen(id,shot),v=>{see=v.got;put({pct:part(),...(far0?{why:`화면 자막 읽는 중 ${see}%`}:{})})}):Promise.resolve({});
     const tell=()=>put({pct:part(),why:n>1?`받아쓰는 중 ${Math.round(done/n/2*100)}%`:'받아쓰는 중'});tell();
     const A=[],B=[];let deaf='';
     try{
@@ -708,7 +735,7 @@ async function hear(y){
     if(more){put({...base,how:'화면에 뜬 자막이에요',text:more,chk:[]});const z={...y,key:y.key+'v',text,chk,how:'',s:'ok'};said.splice(said.indexOf(y)+1,0,z);paint(z)}
     else put({...base,how,text,chk});
   }catch(e){put({s:'bad',why:SWHY[e.why]||WHY[e.why]||'오류가 났어요: '+String(e.message).slice(0,160)})}
-  finally{N.mute(y.key);if(V>2)N.drop(y.key)}
+  finally{for(const k of [y.key,y.key+'p']){N.mute(k);if(V>2)N.drop(k)}}
 }
 function drop(y){said=said.filter(x=>x!==y);const e=$('#said').querySelector(`[data-k="${y.key}"]`);if(e)e.remove()}
 function paint(y){
