@@ -14,6 +14,8 @@ final class Voice {
   private void put(float v) { if (at == now.length) { blocks.add(now); now = new short[RATE]; at = 0; } now[at++] = (short) Math.max(-32768, Math.min(32767, Math.round(v * 32767))); total++; peak = Math.max(peak, Math.abs(v)); }
   short get(int i) { int b = i / RATE; return b < blocks.size() ? blocks.get(b)[i % RATE] : now[i % RATE]; }
 
+  /** 16kHz 소리(16비트, 작은 자리부터)를 뒤에 잇는다 */
+  void add(byte[] b) { ShortBuffer s = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer(); while (s.hasRemaining() && total < RATE * MAX) put(s.get() / 32767f); }
   /** x 는 여기서 닫는다. 소리가 없는 영상이면 빈 목록 */
   List<byte[]> cut(MediaExtractor x) throws IOException {
     Voice v = this;

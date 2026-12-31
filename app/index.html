@@ -643,7 +643,7 @@ function mix(segs,caps,lang,dots,twice){
   let odd=[];
   for(const g of got){   // 여러 번 읽은 것 가운데 말소리와 가장 가까운 것을 고르고, 글자마다 맞댄다
     const raw=S.slice(N[g.s][1],N[g.e-1][1]+1),k=bare(raw),top=Math.max(1,...g.c.v.map(v=>v[1])),l=g.c.v.filter(v=>v[1]>=top*.3).map(v=>[v[0],far(bare(v[0]),k),v[1]]).sort((a,b)=>a[1]-b[1]||b[2]-a[2]);
-    const first=(l[0]?l[0][0]:g.c.t).replace(/^[「『\[(【|·.,\-~]+(?![^「『\[(【]*[」』\])】])/,'').replace(/[{}|]+|("")+/g,'').trim(),[t,fixed]=weld(first,raw,tight,x=>!twice||(typeof twice==='function'?twice(x,g.c):twice.includes(x)),g.c.n<2);
+    const first=(l[0]?l[0][0]:g.c.t).replace(/^[「『\[(【|·.,\-~]+(?![^「『\[(【]*[」』\])】])/,'').replace(/[{}|]+|("")+/g,'').trim(),[t,fixed]=weld(first,raw,tight,x=>!twice||twice.includes(x),g.c.n<2);
     g.t=t;const d=far(bare(t),k);if(fixed)odd.push([t,first]);else if(d>=2&&d/size(t)>.22||tight&&d)odd.push([t,raw.trim()]);
   }
   const share=got.reduce((n,g)=>n+g.e-g.s,0)/N.length,used=new Set(got.map(g=>g.c)),band=caps.filter(c=>!used.has(c)&&!c.still&&Math.abs(c.mid-mid)<55&&c.h>h*.65&&c.h<h*1.5&&c.n>1);
@@ -677,88 +677,60 @@ function alone(caps,total){   // 말소리 없이 화면 자막만 쓸 때: 같�
   best=best.filter((c,i)=>!i||near(c.t,best[i-1].t)<.8);
   const on=best.reduce((n,c)=>n+c.b-c.a,0)/(total||1);return {text:best.map(c=>c.t).join('\n'),n:best.length,on,used:best};
 }
-/* 유튜브: 영상은 내려받지 않는다. 로그인하지 않은 사람에게 유튜브가 보여 주는 자막(스크립트)을 그 페이지에서 읽는다 */
+/* 유튜브: 영상을 내려받지 않고, 보이지 않는 창에서 소리 없이 두 배 빠르기로 틀어 놓고 화면과 소리를 받아 적는다. 유튜브가 만든 자막은 틀린 곳이 많아 쓰지 않는다 */
 const YT=['유튜브','yt',/^https?:\/\/(?:(?:[\w-]+\.)*youtube\.com\/(?:watch\?|shorts\/|live\/|embed\/)|youtu\.be\/)/i];
 const ytId=u=>(/(?:[?&]v=|\/(?:shorts|live|embed)\/|youtu\.be\/)([\w-]{11})(?![\w-])/.exec(u)||[])[1];
-const ytLook=String(last=>{
-  const w=window,S=w.__cap=w.__cap||{t0:Date.now(),got:[]},age=Date.now()-S.t0,p=document.getElementById('movie_player'),q=s=>document.querySelector(s);
-  if(!S.on){   // 재생기가 자막을 켤 때 스스로 받는 글을 곁에서 읽는다
-    S.on=1;const keep=(u,t)=>{if(/\/api\/timedtext/.test(u)&&t&&t.length>20)S.got.push([String(u),t])},X=XMLHttpRequest.prototype,open=X.open,f=w.fetch;
-    X.open=function(m,u){this.addEventListener('load',()=>{try{keep(u,typeof this.response==='string'?this.response:this.response?JSON.stringify(this.response):'')}catch(e){}});return open.apply(this,arguments)};
-    w.fetch=function(a){const r=f.apply(this,arguments);try{const u=typeof a==='string'?a:a.url||String(a);if(/timedtext/.test(u))r.then(x=>x.clone().text()).then(t=>keep(u,t)).catch(()=>{})}catch(e){}return r};
-  }
+const ytFilm=String((last,busy)=>{
+  const w=window,S=w.__film=w.__film||{t0:Date.now(),at:-1,n:0,pcm:[],len:0},p=document.getElementById('movie_player'),v=document.querySelector('#movie_player video')||document.querySelector('video');
+  const give=o=>{   // 모아 둔 소리(16비트)를 함께 건넨다
+    if(S.len<16000&&!(o&&o.end)||!S.len)return o;
+    const a=new Int16Array(S.len);let i=0;for(const b of S.pcm){a.set(b,i);i+=b.length}S.pcm=[];S.len=0;
+    const u=new Uint8Array(a.buffer);let t='';for(let j=0;j<u.length;j+=8192)t+=String.fromCharCode.apply(null,u.subarray(j,j+8192));return {...(o||{wait:1}),pcm:btoa(t)};
+  };
   let r=null;try{r=p&&p.getPlayerResponse&&p.getPlayerResponse()}catch(e){}r=r&&r.videoDetails?r:w.ytInitialPlayerResponse;
-  if(!r||!r.playabilityStatus)return last?{err:'open',url:location.href}:null;
-  const d=r.videoDetails||{},out={title:d.title||'',author:d.author||'',id:d.videoId||''},st=r.playabilityStatus;
-  if(st.status!=='OK'&&(age>4000||last))return {...out,err:st.status,msg:st.reason||''};
-  const l=((r.captions||{}).playerCaptionsTracklistRenderer||{}).captionTracks||[];
-  if(!l.length)return age>5000||last?{...out,err:st.status==='OK'?'none':st.status}:null;
-  const auto=l.find(t=>t.kind==='asr'),hand=l.filter(t=>t.kind!=='asr'),same=auto&&hand.find(t=>t.languageCode.split('-')[0]===auto.languageCode.split('-')[0]),T=same||auto||hand.find(t=>/^ko/.test(t.languageCode))||hand[0];
-  Object.assign(out,{lang:T.languageCode,auto:T.kind==='asr'});
-  const hit=S.got.slice().reverse().find(([u])=>{const a=new URL(u,location.href).searchParams;return a.get('v')===out.id&&a.get('lang')===T.languageCode&&!a.get('tlang')&&(a.get('kind')==='asr')===out.auto});
-  if(hit)return {...out,json:hit[1].slice(0,3e6)};
-  const rows=[...document.querySelectorAll('ytd-transcript-segment-renderer, transcript-segment-view-model')].map(e=>{const s=/(\d+):(\d\d)(?::(\d\d))?/.exec(e.textContent)||[],x=e.querySelector('.segment-text, yt-formatted-string, [role="text"]');return [s[3]?s[1]*3600+s[2]*60+ +s[3]:(s[1]||0)*60+ +(s[2]||0),(x||e).textContent.trim()]}).filter(x=>x[1]);
-  if(rows.length&&age>9000)return {...out,rows,lang:'',auto:out.auto&&l.length===1};
-  try{if(p&&p.setOption&&(!S.tick||age-S.tick>5000)){S.tick=age;p.mute&&p.mute();p.playVideo&&p.playVideo();p.loadModule&&p.loadModule('captions');p.setOption('captions','track',{});p.setOption('captions','track',{languageCode:T.languageCode,kind:T.kind||'',vssId:T.vssId,name:T.name})}}catch(e){}
-  if(age>6000&&!S.panel){const b=q('ytd-video-description-transcript-section-renderer button');if(b){S.panel=1;b.click()}}
-  return last?{...out,err:'read'}:null;
-});
-// 영상을 소리 없이 두 배 빠르기로 틀고 0.3초마다 한 장면씩 건넨다. 광고가 나오는 동안은 기다린다
-const ytFilm='(last,busy)=>{const cap=('+ytLook+');'+String(()=>{
-  const w=window,S=w.__film=w.__film||{t0:Date.now(),at:-1,n:0},p=document.getElementById('movie_player'),v=document.querySelector('#movie_player video')||document.querySelector('video');
-  if(!S.cap)S.cap=cap(last||S.over&&Date.now()-S.over>8000);
-  if(S.cap&&S.cap.err&&!/^(none|read)$/.test(S.cap.err)||last)return {end:true,cap:S.cap};
-  if(S.over)return S.cap?{end:true,cap:S.cap}:null;
+  const d=(r||{}).videoDetails||{},st=(r||{}).playabilityStatus||{},info={title:d.title||'',author:d.author||'',id:d.videoId||'',head:S.head||0,deaf:S.deaf||''};
+  if(last)return give({end:true,...info,err:S.at<0?st.status&&st.status!=='OK'?st.status:'read':''});
+  if(!r||!st.status)return null;
+  if(st.status!=='OK')return Date.now()-S.t0>4000?{end:true,...info,err:st.status}:null;
+  if(S.over)return Date.now()-S.over>600?give({end:true,...info,err:''}):null;
   if(!v)return null;
-  v.muted=true;if(p&&p.mute)p.mute();
-  if(p&&/\bad-(showing|interrupting)\b/.test(p.className)){S.ad=S.ad||Date.now();return Date.now()-S.ad<120000?{wait:1}:null}
-  const all=v.duration;if(!(all>0)||!isFinite(all)){if(v.paused){const q=v.play();q&&q.catch(()=>{})}return null}
-  if(!S.on){S.on=1;if(v.currentTime>.5)v.currentTime=0;try{p.setPlaybackQualityRange&&p.setPlaybackQualityRange('hd720','hd1080')}catch(e){}}
-  if(v.playbackRate!==2)v.playbackRate=2;
-  const t=v.currentTime,gap=Math.max(.3,all/900);
-  if(t>=all-.25||v.ended||t>900){v.pause();S.over=Date.now();return {wait:1}}
-  if(busy>2){v.pause();return {wait:1}}
-  if(v.paused){const q=v.play();q&&q.catch(()=>{})}
-  if(v.readyState<2||v.seeking||!v.videoWidth||t-S.at<gap)return null;
+  if(p&&/\bad-(showing|interrupting)\b/.test(p.className)){if(!S.ear)v.muted=true;S.ad=S.ad||Date.now();return Date.now()-S.ad<120000?{wait:1}:null}
+  S.ad=0;
+  const go=()=>{const q=v.play();q&&q.catch(()=>{})},all=v.duration;
+  if(!S.ear){
+    v.muted=true;if(!(all>0)||!isFinite(all)||Date.now()-S.t0<1200){if(v.paused)go();return null}
+    // 소리를 스피커 대신 여기로 돌린다. 두 배 빠르게 나오는 소리를 두 배 촘촘히 적으면 원래 빠르기의 16kHz 소리가 된다
+    S.ear=1;v.pause();try{
+      const c=S.ctx=new AudioContext({sampleRate:32000}),a=c.createMediaElementSource(v),s=S.node=c.createScriptProcessor(2048,1,1);a.connect(s);s.connect(c.destination);
+      s.onaudioprocess=e=>{const on=S.rec&&!v.paused;if(on||S.was){if(S.head==null)S.head=Math.max(0,v.currentTime-.13);const f=e.inputBuffer.getChannelData(0),b=new Int16Array(f.length);for(let i=0;i<f.length;i++)b[i]=Math.max(-1,Math.min(1,f[i]))*32767;S.pcm.push(b);S.len+=b.length}S.was=on};
+      v.muted=false;if(p&&p.unMute)p.unMute();
+    }catch(e){S.deaf=String(e).slice(0,120)}
+    v.currentTime=0;try{p.setPlaybackQualityRange&&p.setPlaybackQualityRange('hd720','hd1080')}catch(e){}return {wait:1};
+  }
+  if(S.ctx&&S.ctx.state!=='running'){S.ctx.resume();if(!S.stuck)S.stuck=Date.now();S.why=S.ctx.state}
+  if(v.playbackRate!==2)v.playbackRate=2;if(v.preservesPitch)v.preservesPitch=false;if(!S.deaf&&v.muted)v.muted=false;if(v.volume<1&&!S.deaf)v.volume=1;
+  if(v.seeking||S.at<0&&v.currentTime>2)return null;
+  S.rec=1;const t=v.currentTime,step=Math.max(.3,all/900);
+  if(t>=all-.12||v.ended||t>900){v.pause();S.over=Date.now();return {wait:1}}
+  if(busy>2){if(t-S.at>1)v.pause();return give(t-S.at>1?{wait:1}:null)}
+  if(v.paused)go();
+  if(v.readyState<2||!v.videoWidth||t-S.at<step)return give(null);
   S.at=t;const k=Math.min(1,720/Math.min(v.videoWidth,v.videoHeight)),c=S.c=S.c||document.createElement('canvas'),W=Math.round(v.videoWidth*k),H=Math.round(v.videoHeight*k);if(c.width!==W||c.height!==H){c.width=W;c.height=H}
   const g=c.getContext('2d',{willReadFrequently:true});
   g.filter=S.n++%2?'grayscale(1) brightness(.75) contrast(2.2)':'none';   // 한 장 걸러 배경을 어둡게 해서, 서로 다른 눈으로 읽는다
-  try{g.drawImage(v,0,0,W,H);return {img:c.toDataURL('image/jpeg',.9).split(',')[1],at:Math.round(t*1000),all:Math.round(all*1000)}}catch(e){S.over=Date.now();return {wait:1}}
-}).replace(/^\(\)=>\{/,'')
-function ytSegs(v){   // 유튜브 자막 -> 문장마다 줄을 나눈 글
-  let seg=[];const clean=t=>t.replace(/[\u200b-\u200f\ufeff]/g,'').replace(/\s+/g,' ').replace(/(^|\s)[\[(（【](음악|박수|웃음|박수와 환호|music|applause|laughter|음악 재생)[\])）】](?=\s|$)/gi,' ').replace(/♪/g,'').replace(/^(?:>>|-) ?/,'').trim();
-  if(v.rows)seg=v.rows.map(([s,t],i)=>({start:s,end:(v.rows[i+1]||[s+3])[0],text:clean(t)}));
-  else try{const j=JSON.parse(v.json);seg=(j.events||[]).filter(e=>e.segs&&!e.aAppend).map(e=>({start:e.tStartMs/1000,end:(e.tStartMs+(e.dDurationMs||0))/1000,text:clean(e.segs.map(x=>x.utf8||'').join(''))}))}
-  catch(e){const x=new DOMParser().parseFromString(v.json,'text/xml');seg=[...x.querySelectorAll('p, text')].map(n=>{const ms=n.hasAttribute('t'),s=n.getAttribute(ms?'t':'start')/(ms?1000:1);return {start:s,end:s+n.getAttribute(ms?'d':'dur')/(ms?1000:1),text:clean(n.textContent)}})}
-  seg=seg.filter((x,i)=>x.text&&(!i||x.text!==seg[i-1].text));seg.forEach((x,i)=>{const y=seg[i+1];if(y&&y.start>x.start)x.end=Math.min(x.end,y.start)});return seg;
-}
-function ytLines(v,seg){
-  if(!seg.length)return '';
-  const l=(v.lang||'').split('-')[0]||(/[가-힣]/.test(seg.map(x=>x.text).join(''))?'ko':''),tight=/^(zh|ja|yue|th)$/.test(l);if(dotted(seg))return lines(seg,l);
-  let out='',n=0;seg.forEach((x,i)=>{out+=x.text;n+=x.text.length;const y=seg[i+1],stop=/(요|니다|니까|까|죠|네|다|데|고)$/.test(x.text)&&n>25;if(y&&(y.start-seg[i].end>.7||stop||n>(tight?40:90)||!v.auto&&n>25)){out+='\n';n=0}else if(y)out+=tight?'':' '});return out;
-}
+  try{g.drawImage(v,0,0,W,H);return give({img:c.toDataURL('image/jpeg',.9).split(',')[1],at:Math.round(t*1000),all:Math.round(all*1000)})}catch(e){S.over=Date.now();return {wait:1}}
+});
 async function youtube(y,put){
-  const id=ytId(y.url);if(!id)throw fail('ytlink');
-  let p=5;put({why:'유튜브 자막 읽는 중',pct:p});const t=setInterval(()=>{p+=(95-p)*.04;put({pct:p})},500);
-  const at='https://www.youtube.com/watch?v='+id+'&hl=ko';let v,eyes={};
-  try{
-    if(V<13)v=(await call(k=>N.page4(k,at,DESK,35000,ytLook))).value||{};
-    else{const r=await call(k=>N.film(k,at,DESK,40000,ytFilm),x=>{if(x.got>=0){clearInterval(t);p=Math.max(p,x.got);put({why:`화면 자막 읽는 중 ${x.got}%`,pct:p})}});v=(r.value||{}).cap||{err:'read'};eyes=r}
-  }finally{clearInterval(t)}
+  const id=ytId(y.url);if(!id)throw fail('ytlink');if(V<13)throw fail('ytold');
+  let p=1;put({why:'유튜브 영상 여는 중',pct:p});const t=setInterval(()=>{p+=(10-p)*.04;put({pct:p})},500);
+  let r;try{r=await call(k=>N.film(k,y.key,'https://www.youtube.com/watch?v='+id+'&hl=ko',DESK,40000,ytFilm),x=>{if(x.got>=0){clearInterval(t);p=Math.max(p,x.got*.6);put({why:`화면 자막 읽는 중 ${x.got}%`,pct:p})}})}finally{clearInterval(t)}
+  if(r.error)throw fail('ytread',r.error);const v=r.value||{};
   if(v.title)put({title:[v.author,v.title].filter(Boolean).join(' · ')});
   if(v.id&&v.id!==id)throw fail('ytread');
-  const why=v.err&&({none:'ytnone',LOGIN_REQUIRED:'ytwall',ERROR:'ytgone',UNPLAYABLE:'ytgone'}[v.err]||'ytread');
-  if(why==='ytwall'||why==='ytgone')throw fail(why,v.msg);
-  const all=why?[]:ytSegs(v),l=(v.lang||'').split('-')[0]||(/[가-힣]/.test(all.map(x=>x.text).join(''))?'ko':'');
-  // 유튜브 자막은 한 번 들은 것이라 믿음이 덜하다. 화면을 읽을 때 그렇게 읽힌 적이 있거나 흐릿하게 읽은 글자만 바로잡는다
-  const o=weave(all,l,eyes,{base:ytLines(v,all),dots:!all.length||l==='ko'||dotted(all),twice:(x,c)=>c.c<70||c.v.some(v=>bare(v[0]).includes(x))});
-  if(!o.text)throw fail(why||'ytnone');
-  if(l==='ko'&&!dotted(all)&&o.how)o.text=o.text.replace(/(니다|[가-힣]요|죠|까)[ ]+(?=\S)/g,'$1\n');
-  const how=v.auto?'유튜브가 자동으로 만든 자막이에요':'유튜브에 등록된 자막이에요. 화면에 보이는 글과 다를 수 있어요';
-  if(o.more){put({s:'ok',why:'',lang:l,how:'화면에 뜬 자막이에요',text:o.more});const z={...y,key:y.key+'v',text:o.text,how};said.splice(said.indexOf(y)+1,0,z);paint(z)}
-  else put({s:'ok',why:'',lang:l,how:o.how||how,text:o.text});
+  if(v.err)throw fail({LOGIN_REQUIRED:'ytwall',ERROR:'ytgone',UNPLAYABLE:'ytgone'}[v.err]||'ytread');
+  return {done:true,parts:r.parts||0,starts:(r.starts||[]).map(s=>s+(v.head||0)*1000),eyes:r};
 }
-const SWHY={ytlink:'유튜브 영상 주소가 아니에요',ytnone:'자막을 찾지 못한 유튜브 영상이에요. 영상 파일이 휴대폰에 있으면 "파일에서 추출"로 해 보세요',ytwall:'유튜브가 로그인 없이는 이 영상을 보여 주지 않았어요. 조금 뒤 다시 해 보세요',ytgone:'볼 수 없는 유튜브 영상이에요 (삭제, 비공개, 지역 제한 등)',ytread:'유튜브 자막을 읽지 못했어요. 다시 눌러 보세요',igshare:'이 공유 링크에서 영상 주소를 찾지 못했어요. 인스타그램에서 영상의 "링크 복사"로 받은 주소를 넣어 보세요',igvideo:'인스타그램 페이지는 열렸는데 영상을 찾지 못했어요. 비공개 계정이거나 사진만 있는 글일 수 있어요',insta:'인스타그램이 로그인 없이는 이 영상을 보여 주지 않았어요. 인스타그램 앱에서 영상을 저장한 뒤 "파일에서 추출"로 해 보세요',mute:'이 영상에는 소리가 없어요',none:'말소리를 찾지 못했어요. 음악만 있는 영상일 수 있어요',quota:'오늘 쓸 수 있는 무료 받아쓰기 양을 다 썼어요. 내일 오전 9시 이후에 다시 해 주세요',ai:'받아쓰기 서버가 잠시 응답하지 않아요. 조금 뒤 다시 눌러 주세요'};
+const SWHY={ytlink:'유튜브 영상 주소가 아니에요',ytold:'유튜브는 새 설치 파일로 업데이트해야 쓸 수 있어요',ytwall:'유튜브가 로그인 없이는 이 영상을 보여 주지 않았어요. 조금 뒤 다시 해 보세요',ytgone:'볼 수 없는 유튜브 영상이에요 (삭제, 비공개, 지역 제한 등)',ytread:'유튜브 자막을 읽지 못했어요. 다시 눌러 보세요',igshare:'이 공유 링크에서 영상 주소를 찾지 못했어요. 인스타그램에서 영상의 "링크 복사"로 받은 주소를 넣어 보세요',igvideo:'인스타그램 페이지는 열렸는데 영상을 찾지 못했어요. 비공개 계정이거나 사진만 있는 글일 수 있어요',insta:'인스타그램이 로그인 없이는 이 영상을 보여 주지 않았어요. 인스타그램 앱에서 영상을 저장한 뒤 "파일에서 추출"로 해 보세요',mute:'이 영상에는 소리가 없어요',none:'말소리를 찾지 못했어요. 음악만 있는 영상일 수 있어요',quota:'오늘 쓸 수 있는 무료 받아쓰기 양을 다 썼어요. 내일 오전 9시 이후에 다시 해 주세요',ai:'받아쓰기 서버가 잠시 응답하지 않아요. 조금 뒤 다시 눌러 주세요'};
 async function ask(y,n,q){
   let e='ai';
   for(let k=0;k<3;k++){
@@ -784,9 +756,9 @@ function weave(all,l,eyes,{base,dots,twice,deaf=''}){
 async function hear(y){
   const mine=sbatch,put=o=>{Object.assign(y,o);if(mine===sbatch)paint(y)};put({s:'run',why:'영상 찾는 중'});
   try{
-    if(!y.file&&YT[2].test(y.url))return await youtube(y,o=>{if(mine===sbatch)put(o)});
     let got,shot=y.key;
     if(y.file)got=await call(id=>N.pick(id,y.key),v=>put({title:v.name||'내 영상',why:'소리 꺼내는 중'}));
+    else if(YT[2].test(y.url))got=await youtube(y,put);
     else{
       const k=site(y.url),d=k?await({tt:tiktok,dy:douyin,xhs})[k[1]](y.url,false):await insta(y.url);
       put({title:[d.author&&'@'+d.author,d.title].filter(Boolean).join(' · ')||'영상',why:'영상 받는 중'});
@@ -797,7 +769,7 @@ async function hear(y){
     if(got.error)throw fail('dl',got.error);
     if(got.name)y.title=got.name;
     // 화면 글자는 소리와 함께 읽고 있다. 받아쓰기가 막혀도 화면 자막은 쓴다
-    let see=0,far0=0,done=0;const n=got.parts,part=()=>40+59*(V>11?((n?done/n/2:1)+see/100)/2:n?done/n/2:1);const eye=V>11?call(id=>N.screen(id,shot),v=>{see=v.got;put({pct:part(),...(far0?{why:`화면 자막 읽는 중 ${see}%`}:{})})}):Promise.resolve({});
+    let see=0,far0=0,done=0;const n=got.parts,part=()=>got.eyes?60+39*(n?done/n/2:1):40+59*(V>11?((n?done/n/2:1)+see/100)/2:n?done/n/2:1);const eye=got.eyes||V>11?got.eyes||call(id=>N.screen(id,shot),v=>{see=v.got;put({pct:part(),...(far0?{why:`화면 자막 읽는 중 ${see}%`}:{})})}):Promise.resolve({});
     const tell=()=>put({pct:part(),why:n>1?`받아쓰는 중 ${Math.round(done/n/2*100)}%`:'받아쓰는 중'});tell();
     const A=[],B=[];let deaf='';
     try{
@@ -808,7 +780,7 @@ async function hear(y){
     await Promise.all([0,1,2].map(async()=>{for(let j;(j=jobs.shift())&&mine===sbatch;){j[0][j[1]]=await ask(y,j[1],j[2]);done++;tell()}}));
     }catch(e){if(!e.why||V<12)throw e;deaf=e.why}
     if(mine!==sbatch)return;
-    far0=1;if(V>11)put({why:`화면 자막 읽는 중 ${see}%`});const eyes=await eye;if(mine!==sbatch)return;
+    far0=1;if(V>11&&!got.eyes)put({why:`화면 자막 읽는 중 ${see}%`});const eyes=await eye;if(mine!==sbatch)return;
     const all=[];
     if(!deaf)for(let i=0;i<n;i++){
       const t0=(got.starts||[])[i]/1000||0;for(const x of A[i].segments){x.start+=t0;x.end+=t0}

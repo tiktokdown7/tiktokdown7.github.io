@@ -6,7 +6,7 @@ adb logcat -c
 # 자막 시험만 빨리 볼 때: android/test/voice 파일이 있으면 그것만 한다
 if [ -f android/test/voice ]; then
   python3 android/test/yt.py & YT=$!; adb reverse tcp:8000 tcp:8000; adb logcat -G 8M; adb shell "am start -W -a android.intent.action.SEND -t text/plain -n $A/.MainActivity --es android.intent.extra.TEXT 'https://v.douyin.com/fJBeM6nhPjQ/'" >/dev/null 2>&1
-  for i in $(seq 48); do sleep 10; [ $(adb logcat -d | grep -c "SELFTEST said") -ge 4 ] && break; done
+  for i in $(seq 48); do sleep 10; [ $(adb logcat -d | grep -c "SELFTEST said") -ge 3 ] && break; done
   { cat /tmp/voice_ref.txt; echo; adb logcat -d | grep -E "SELFTEST (said|eyes|caps|film)|(I|W) (Voice|Screen) |AndroidRuntime: |tiktokdown7.*died" ; } > $O/voice.txt; kill $YT; adb exec-out screencap -p > $O/1.png; adb shell input swipe 500 1800 500 500; sleep 2; adb exec-out screencap -p > $O/2.png; exit 0
 fi
 adb shell "am start -W -a android.intent.action.SEND -t text/plain -n $A/.MainActivity --es android.intent.extra.TEXT '$LINKS'" >> $O/log.txt 2>&1
