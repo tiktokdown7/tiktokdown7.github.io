@@ -128,8 +128,27 @@ async function resolve(raw) {
   return { url: /(^|\.)tiktok\.com$/.test(u.hostname) ? u.origin + u.pathname : '' };
 }
 
+// 말소리 받아쓰기. 앱이 1분 이하로 잘라 base64 로 보낸 WAV 를 Workers AI 의 Whisper 에 그대로 넘긴다. 저장하지 않는다
+//   POST /speech?lang=ko  본문: base64  -> {lang, segments:[{start,end,text,p}]}
+async function speech(req, env, q) {
+  if (req.method !== 'POST') return Response.json({ error: 'method' }, { status: 405 });
+  if (+(req.headers.get('Content-Length') || 0) > 4e6) return Response.json({ error: 'big' }, { status: 413 });
+  const audio = await req.text(), lang = q.get('lang') || '';
+  if (audio.length < 1000 || audio.length > 4e6 || !audio.startsWith('UklGR')) return Response.json({ error: 'audio' }, { status: 400 });
+  const opt = { audio, task: 'transcribe', vad_filter: true, condition_on_previous_text: false, beam_size: 5 };
+  if (/^[a-z]{2,3}$/.test(lang)) opt.language = lang;
+  try {
+    const r = await env.AI.run('@cf/openai/whisper-large-v3-turbo', opt), i = r.transcription_info || {};
+    const segments = (r.segments || []).map(x => ({ start: x.start, end: x.end, text: (x.text || '').trim(), p: x.avg_logprob, n: x.no_speech_prob, c: x.compression_ratio })).filter(x => x.text);
+    return Response.json({ lang: i.language || lang, sure: i.language_probability, segments: segments.length ? segments : r.text ? [{ start: 0, end: 0, text: r.text.trim() }] : [] });
+  } catch (e) {
+    const m = String(e.message || e);
+    return Response.json({ error: /neuron|quota|limit|4006|3036/i.test(m) ? 'quota' : 'ai', message: m.slice(0, 200) }, { status: 502 });
+  }
+}
+
 export default {
-  async fetch(req) {
+  async fetch(req, env) {
     const u = new URL(req.url), origin = req.headers.get('Origin') || '';
     if (u.pathname === '/') return new Response('douyin relay ok');
     let res;
@@ -137,6 +156,7 @@ export default {
       if (origin && !ORIGINS.includes(origin)) res = new Response('forbidden', { status: 403 });
       else if (u.pathname === '/info') res = Response.json(await info(u.searchParams.get('url') || ''));
       else if (u.pathname === '/resolve') res = Response.json(await resolve(u.searchParams.get('url') || ''));
+      else if (u.pathname === '/speech') res = await speech(req, env, u.searchParams);
       else if (u.pathname === '/file') res = await file(u.searchParams.get('u') || '', u.searchParams.get('r') || '');
       else res = new Response('not found', { status: 404 });
     } catch (e) { res = Response.json({ error: 'server', message: e.message }, { status: 502 }); }
