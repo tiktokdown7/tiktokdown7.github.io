@@ -818,7 +818,9 @@ $('#sgo').onclick=()=>{
 };
 $('#spick').onclick=()=>{if(!old())listen([{file:true}])};
 $('#spaste').onclick=()=>{const t=N.clip().trim(),s=$('#surl');if(t)s.value=(s.value.trim()?s.value.trim()+'\n':'')+t;store('surl',s.value)};
-$('#sclear').onclick=()=>{if(hearing)return toast('자막을 뽑는 중이에요');$('#surl').value='';store('surl','');said=[];$('#said').innerHTML=''};
+// 비운 뒤 바로 붙여넣거나 쓸 수 있게 커서를 넣는다. 키보드만 내려가 있던 때에도 다시 올라오도록 뗐다가 넣는다
+const ready=box=>{box.blur();box.focus();box.setSelectionRange(0,0)};
+$('#sclear').onclick=()=>{if(hearing)return toast('자막을 뽑는 중이에요');$('#surl').value='';store('surl','');said=[];$('#said').innerHTML='';ready($('#surl'))};
 $('#surl').value=store('surl')||'';$('#surl').oninput=e=>store('surl',e.target.value);
 const tab=n=>{for(const i of [1,2]){$('#tab'+i).setAttribute('aria-selected',i===n);$('#p'+i).hidden=i!==n}store('tab',n);for(const b of $$('#said textarea'))if(n===2){b.style.height='auto';b.style.height=b.scrollHeight+2+'px'}};
 $('#tab1').onclick=()=>tab(1);$('#tab2').onclick=()=>tab(2);if(store('tab')==='2')tab(2);
@@ -832,7 +834,7 @@ function copy(u){
 }
 const add=t=>{if(t.trim()){ta.value=(ta.value.trim()?ta.value.trim()+'\n':'')+t.trim();count()}};
 $('#paste').onclick=()=>add(N.clip());
-$('#clear').onclick=()=>{if(live().length)return toast('받는 중이에요. 먼저 일시정지해 주세요');if(V>2)for(const x of items)N.drop(x.key);clearTimeout(later);batch++;items=[];paused=false;ta.value='';$('#list').innerHTML='';sum();count()};
+$('#clear').onclick=()=>{if(live().length)return toast('받는 중이에요. 먼저 일시정지해 주세요');if(V>2)for(const x of items)N.drop(x.key);clearTimeout(later);batch++;items=[];paused=false;ta.value='';$('#list').innerHTML='';sum();count();ready(ta)};
 $('#exit').onclick=()=>{
   if($('dialog'))return;
   // 받는 중, 일시정지, 중지, 실패까지 아직 저장되지 않은 영상이 있으면 먼저 묻는다
