@@ -53,11 +53,11 @@ with ask(B + 'audio/test.tar.gz') as x:
             open(f'/tmp/v{k}.wav', 'wb').write(T.extractfile(m).read()); ref.append(tsv[f]); k += 1
             if k == 6: break
 # 화면에는 정답 글을 짧게 나눠 자막으로 띄우고, 자막이 아닌 제목과 아이디도 함께 띄운다. 네 번째 문장은 자막 없이 소리만 둔다
-import re, wave
+import re
 def clock(t): return f'0:{int(t // 60):02d}:{t % 60:05.2f}'
 ass, now = ['[Script Info]\nPlayResX: 720\nPlayResY: 1280\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BorderStyle, Outline, Alignment, MarginL, MarginR, MarginV\nStyle: S,Noto Sans CJK KR,50,&H00FFFFFF,&H00000000,1,4,2,40,40,300\nStyle: T,Noto Sans CJK KR,70,&H0000FFFF,&H00000000,1,4,8,20,20,120\nStyle: U,Noto Sans CJK KR,28,&H00FFFFFF,&H00000000,1,1,1,20,20,40\n\n[Events]\nFormat: Layer, Start, End, Style, Text'], 0
 for i in range(k):
-    w = wave.open(f'/tmp/v{i}.wav'); d = w.getnframes() / w.getframerate(); parts = ['']
+    d = float(subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f'/tmp/v{i}.wav'])); parts = ['']
     for x in re.sub(r'[.,]', '', ref[i]).split():
         if len(parts[-1]) + len(x) > 13 and parts[-1]: parts.append('')
         parts[-1] = (parts[-1] + ' ' + x).strip()
