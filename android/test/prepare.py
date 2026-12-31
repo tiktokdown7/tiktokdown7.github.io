@@ -36,7 +36,7 @@ edit(J, '    @JavascriptInterface public void halt(', """    @JavascriptInterfac
       JSONObject r; try { r = small("none", t, "SHRINK_" + name); } catch (InterruptedException e) { r = obj("stopped", true); }
       emit(id, r.put("ms", System.currentTimeMillis() - at).put("done", true)); } catch (Throwable e) { emit(id, obj("error", msg(e))); } }); }
     @JavascriptInterface public void halt(""")
-edit('app/index.html', '/* 진행 */', """setTimeout(async()=>{if(parse().length>5)return;for(const [n,ms] of [['t_qhd.mp4',0],['t_turn.mp4',0],['t_fhd.mp4',0],['t_qhd.mp4',700]])console.log('SELFTEST shrink '+n+' '+ms+' '+JSON.stringify(await call(id=>N.shrinkTest(id,n,ms))))},4000);
+edit('app/index.html', '/* 진행 */', """setTimeout(async()=>{if(parse().length>5||parse().length===1)return;for(const [n,ms] of [['t_qhd.mp4',0],['t_turn.mp4',0],['t_fhd.mp4',0],['t_qhd.mp4',700]])console.log('SELFTEST shrink '+n+' '+ms+' '+JSON.stringify(await call(id=>N.shrinkTest(id,n,ms))))},4000);
 /* 진행 */""")
 
 # 받아쓰기: 정답 글이 있는 공개 음성(FLEURS)으로 44.1kHz 두 줄 소리 영상을 만들어 실제 서버까지 보내 본다
@@ -69,7 +69,7 @@ for i in range(k):
     now += d
 ass += [f'Dialogue: 0,0:00:00.00,{clock(now)},T,오늘의 상식 모음', f'Dialogue: 0,0:00:00.00,{clock(now)},U,@test_channel']
 open('/tmp/s.ass', 'w').write('\n'.join(ass) + '\n')
-subprocess.run('ffmpeg -y -v error ' + ' '.join(f'-i /tmp/v{i}.wav' for i in range(k)) + f' -f lavfi -i mandelbrot=s=720x1280:r=30 -filter_complex "concat=n={k}:v=0:a=1[a];[{k}:v]ass=/tmp/s.ass[v]" -map "[v]" -map "[a]" -shortest -c:v libx264 -pix_fmt yuv420p -preset ultrafast -crf 26 -c:a aac -ar 44100 -ac 2 app/t_voice.mp4', shell=True, check=True)
+subprocess.run('ffmpeg -y -v error ' + ' '.join(f'-i /tmp/v{i}.wav' for i in range(k)) + f' -f lavfi -i gradients=s=720x1280:r=30:speed=0.05:c0=0x806040:c1=0x406080:c2=0xa0a090:n=3 -filter_complex "concat=n={k}:v=0:a=1[a];[{k}:v]ass=/tmp/s.ass[v]" -map "[v]" -map "[a]" -shortest -c:v libx264 -pix_fmt yuv420p -preset ultrafast -crf 26 -c:a aac -ar 44100 -ac 2 app/t_voice.mp4', shell=True, check=True)
 open('/tmp/voice_ref.txt', 'w').write(' '.join(ref))
 edit(J, '    @JavascriptInterface public void mute(', """    @JavascriptInterface public void voiceTest(String id, String key) { pool.execute(() -> { try {
       File f = new File(getCacheDir(), "t_voice.mp4"); try (InputStream in = getAssets().open("t_voice.mp4"); OutputStream o = new FileOutputStream(f)) { in.transferTo(o); }
