@@ -660,12 +660,12 @@ async function hear(y){
     const type=t=>/[가-힣]/.test(t)?'ko':/[\u3040-\u30ff]/.test(t)?'ja':/[\u4e00-\u9fff]/.test(t)?'zh':'en',caps=l==='ja'?[]:captions(film),end=film.length?film[film.length-1][0]:0;
     let text=all.length?lines(all,l):'',how='',more=null,chk=ask2;
     const m=all.length&&caps.length?mix(all,caps,l,dotted(all)):null;
-    if(m&&m.share>=.12){text=tidy(m.text);how=m.share>.55?'화면 자막으로 적었어요':'화면 자막이 있는 곳은 자막대로 적었어요';chk=[...m.odd,...ask2.filter(([p])=>text.includes(p))]}
+    if(m&&m.share>=.12){text=tidy(m.text);how=m.share>.55?'화면 자막으로 적었어요':'화면 자막이 있는 곳은 자막대로 적었어요';chk=[...m.odd,...ask2.filter(([p])=>text.includes(p)&&!m.used.some(c=>bare(c.t).includes(bare(p))))]}
     else{
       const say=type(text||'가'),main=l==='ko'||l==='zh'||l==='yue'?(l==='ko'?'ko':'zh'):l;
       for(const k of all.length?['ko','zh']:pick){
         if(!eyes[k]||more||how||l==='ja'&&k==='zh')continue;const o=alone(captions(eyes[k]).filter(c=>all.length?type(c.t)===k:true),end);
-        if(!all.length?o.n>1:k!==main&&o.n>3&&o.on>.35){if(all.length)more=o.text;else{text=o.text;how='말소리가 없거나 받아쓰지 못해 화면 자막만 적었어요'}}
+        if(!all.length?o.n>1:k!==main&&o.n>3&&o.on>.35){if(all.length)more=o.text;else{text=o.text;how=deaf==='quota'?'오늘의 무료 받아쓰기 양을 다 써서 화면 자막만 적었어요':deaf==='ai'||deaf==='net'?'받아쓰기 서버가 응답하지 않아 화면 자막만 적었어요':'말소리가 없어서 화면 자막만 적었어요'}}
       }
     }
     if(!text)throw fail(deaf||'none');
