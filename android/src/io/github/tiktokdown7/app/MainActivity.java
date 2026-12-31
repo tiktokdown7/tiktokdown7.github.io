@@ -1,6 +1,7 @@
 package io.github.tiktokdown7.app;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ContentValues;
@@ -27,7 +28,7 @@ import org.json.*;
 public class MainActivity extends Activity {
   static final String HOME = "https://tiktokdown7.github.io/app/", LOCAL = "file:///android_asset/index.html";
   static final String UA = "Mozilla/5.0 (Linux; Android 14; SM-S918N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
-  static final String[] SITES = {"tikwm.com", "tiktok.com", "douyin.com", "iesdouyin.com", "amemv.com", "snssdk.com", "xhslink.com", "xhslink.cn", "xiaohongshu.com", "rednote.com", "douyin-down7.vanillas2ky7.workers.dev"};
+  static final String[] SITES = {"tikwm.com", "tiktok.com", "douyin.com", "iesdouyin.com", "amemv.com", "snssdk.com", "xhslink.com", "xhslink.cn", "xiaohongshu.com", "rednote.com", "instagram.com", "douyin-down7.vanillas2ky7.workers.dev"};
   static final Pattern MEDIA = Pattern.compile("^https://[\\w.-]*(?:tiktok|tiktokcdn|tiktokcdn-us|tiktokcdn-eu|tiktokv)\\.com/[^?]*(?:video/tos/|aweme/v1/play)");
   final ExecutorService pool = Executors.newCachedThreadPool();
   Page web;
@@ -101,7 +102,7 @@ public class MainActivity extends Activity {
   }
 
   public class Bridge {
-    @JavascriptInterface public int version() { return 10; }
+    @JavascriptInterface public int version() { return 11; }
     /** 받는 동안 true. 다른 앱을 쓰거나 화면을 꺼도 계속 받게 한다. */
     @JavascriptInterface public void work(boolean on, int done, int total) { work2(on, total > 0 ? done * 100 / total : -1, total + "개 중 " + done + "개 저장됨"); }
     /** percent: 전체 용량 가운데 받은 비율(모르면 -1), text: 알림에 적을 말 */
@@ -143,6 +144,28 @@ public class MainActivity extends Activity {
         pool.execute(() -> { try { emit(id, save(id, key, t, new JSONArray(groups), name, referer, cookie, ua, lines, shrink)); } catch (Throwable e) { emit(id, obj("error", msg(e))); } });
       } catch (IOException e) { emit(id, obj("error", msg(e))); }
     }
+    /** 영상을 받아 말소리만 꺼내 둔다. 갤러리에는 저장하지 않는다. -> {done, parts} */
+    @JavascriptInterface public void speech(String id, String key, String groups, String referer, String cookie, String ua, int lines) { download4(id, key, groups, "", referer, cookie, ua, lines, VOICE); }
+    /** 갤러리에서 고른 영상의 말소리를 꺼내 둔다. */
+    @JavascriptInterface public void pick(String id, String key) { runOnUiThread(() -> {
+      picking = new String[]{id, key};
+      try { startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"video/*", "audio/*"}).addCategory(Intent.CATEGORY_OPENABLE), 7); }
+      catch (ActivityNotFoundException e) { picking = null; emit(id, obj("error", msg(e))); }
+    }); }
+    /** 꺼내 둔 말소리의 n 번째 조각을 받아쓰기 서버로 보낸다. */
+    @JavascriptInterface public void hear(String id, String key, int n, String query) {
+      pool.execute(() -> { try {
+        List<byte[]> l = voices.get(key); if (l == null) throw new IOException("gone");
+        HttpURLConnection c = open("https://douyin-down7.vanillas2ky7.workers.dev/speech?" + query, "");
+        try {
+          c.setReadTimeout(90000); c.setDoOutput(true); c.setRequestProperty("Content-Type", "text/plain"); byte[] b = android.util.Base64.encode(l.get(n), android.util.Base64.NO_WRAP); c.setFixedLengthStreamingMode(b.length);
+          try (OutputStream o = c.getOutputStream()) { o.write(b); }
+          int st = c.getResponseCode(); InputStream in = st >= 400 ? c.getErrorStream() : c.getInputStream(); ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] q = new byte[8192]; int k; if (in != null) while ((k = in.read(q)) > 0) o.write(q, 0, k);
+          emit(id, obj("status", st, "body", o.toString("UTF-8")));
+        } finally { c.disconnect(); }
+      } catch (Throwable e) { emit(id, obj("error", msg(e))); } });
+    }
+    @JavascriptInterface public void mute(String key) { voices.remove(key); }
     @JavascriptInterface public void halt(String key) { Getter g = tasks.get(key); if (g != null) { g.stop = true; pool.execute(g::halt); } }
     @JavascriptInterface public void drop(String key) { Getter g = tasks.remove(key); if (g != null) { g.stop = true; pool.execute(() -> { g.halt(); g.file.delete(); }); } }
   }
@@ -235,6 +258,22 @@ public class MainActivity extends Activity {
     } }, 700);
   }
 
+  static final int VOICE = -2;
+  final Map<String, List<byte[]>> voices = new ConcurrentHashMap<>();
+  String[] picking;
+  JSONObject voice(String key, List<byte[]> l) { voices.put(key, l); return obj("done", true, "parts", l.size()); }
+  @Override protected void onActivityResult(int code, int result, Intent i) {
+    super.onActivityResult(code, result, i); final String[] p = picking; if (code != 7 || p == null) return; picking = null;
+    final Uri u = i == null ? null : i.getData(); if (result != RESULT_OK || u == null) { emit(p[0], obj("stopped", true)); return; }
+    pool.execute(() -> { try {
+      String name = ""; try (android.database.Cursor c = getContentResolver().query(u, new String[]{MediaStore.MediaColumns.DISPLAY_NAME}, null, null, null)) { if (c != null && c.moveToFirst()) name = String.valueOf(c.getString(0)); } catch (RuntimeException e) { }
+      emit(p[0], obj("name", name, "got", 0, "total", 0));
+      android.media.MediaExtractor x = new android.media.MediaExtractor(); try { x.setDataSource(this, u, null); } catch (IOException e) { x.release(); throw e; }
+      emit(p[0], voice(p[1], Voice.cut(x)).put("name", name));
+    } catch (Throwable e) { emit(p[0], obj("error", msg(e))); } });
+  }
+  static android.media.MediaExtractor media(File f) throws IOException { android.media.MediaExtractor x = new android.media.MediaExtractor(); try { x.setDataSource(f.getPath()); return x; } catch (IOException e) { x.release(); throw e; } }
+
   JSONObject save(String id, String key, Getter t, JSONArray groups, String name, String referer, String cookie, String ua, int lines, int shrink) throws Exception {
     String err = "no url";
     for (; t.group < groups.length(); t.group++) {
@@ -248,7 +287,7 @@ public class MainActivity extends Activity {
           if (!cookie.isEmpty() && new URL(u).getHost().endsWith(".tiktok.com")) { c.setRequestProperty("Cookie", cookie); if (!ua.isEmpty()) c.setRequestProperty("User-Agent", ua); }
           return c;
         }, (n, total) -> { if (total > 0) emit(id, obj("got", n, "total", total)); });
-        JSONObject r = (t.group == shrink ? small(id, t, name) : publish(t.file, name)).put("via", t.via()).put("group", t.group).put("raw", t.file.length());
+        JSONObject r = (shrink == VOICE ? voice(key, Voice.cut(media(t.file))) : t.group == shrink ? small(id, t, name) : publish(t.file, name)).put("via", t.via()).put("group", t.group).put("raw", t.file.length());
         tasks.remove(key, t); t.file.delete(); return r;
       } catch (Exception e) {
         if (t.stop) return obj("stopped", true);

@@ -49,6 +49,9 @@ button:disabled{opacity:.5}.go{background:var(--pink);border-color:var(--pink);c
 dialog.log{width:min(420px,92vw);max-height:82vh;padding:0;overflow:hidden}dialog.log[open]{display:flex;flex-direction:column}
 .log h2{font-size:18px;margin:0;padding:18px 20px 12px}.log .body{display:block;overflow-y:auto;padding:0 20px 4px;overscroll-behavior:contain}.log h3{font-size:15px;margin:0 0 2px}.log h3 span{font-weight:400;font-size:13px;color:var(--mute);margin-left:6px}
 .log ul{margin:0 0 16px;padding-left:18px;font-size:14px;color:#d5d5dc;word-break:keep-all}.log>button{flex:none;margin:12px 20px 18px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin:0 0 14px;background:var(--card);border:1px solid var(--line);border-radius:14px}.tabs button{border:0;min-height:44px;color:var(--mute)}.tabs [aria-selected=true]{background:#34343e;color:var(--ink)}
+.said{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:10px}.said .hd{display:flex;gap:8px;align-items:center}.said .hd b.n{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.said .hd .tag{flex:none;margin:0}.tag.ig{background:#a033b8}
+.said p{margin:8px 0 0;font-size:14px;color:var(--mute);overflow-wrap:anywhere}.said p.bad{color:var(--bad)}.said textarea{height:auto;min-height:90px;margin-top:10px;font-family:inherit;font-size:16px;line-height:1.6;resize:none;overflow:hidden}.said .chk b{color:#ffd479;font-weight:700}.said .cpy{width:100%;margin-top:10px;background:var(--pink);border-color:var(--pink);color:#fff}.said .cpy.on{background:transparent;border-color:var(--ok);color:var(--ok)}
 .item .why.line{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 </style>
 </head>
@@ -57,8 +60,20 @@ dialog.log{width:min(420px,92vw);max-height:82vh;padding:0;overflow:hidden}dialo
   <header><div class="ttl"><h1>일괄 다운로드</h1><button id="ver" aria-haspopup="dialog" hidden></button></div><button id="exit" hidden>종료</button></header>
   <div id="noapp" hidden><p class="sub">이 화면은 안드로이드 앱에서만 작동해요. 틱톡, 도우인, 샤오홍슈 영상을 한꺼번에 받아 갤러리에 저장하는 앱이에요.</p><a class="get" href="/app.apk" download>안드로이드 앱 내려받기</a><p class="note">안드로이드 10 이상에서 쓸 수 있어요.</p></div>
   <div id="ui" hidden>
-    <div class="upd" id="upd" hidden>샤오홍슈 원본을 1080p로 줄여 저장하는 새 설치 파일이 나왔어요. <a href="/app.apk">업데이트 받기</a></div>
+    <div class="upd" id="upd" hidden>영상 속 말을 글로 적어 주는 새 설치 파일이 나왔어요. <a href="/app.apk">업데이트 받기</a></div>
     <div class="upd" id="fresh" hidden>화면이 새로 바뀌었어요. <button>지금 적용</button></div>
+    <div class="tabs" role="tablist"><button role="tab" id="tab1" aria-selected="true" aria-controls="p1">영상 다운</button><button role="tab" id="tab2" aria-selected="false" aria-controls="p2">자막 다운</button></div>
+    <section id="p2" role="tabpanel" aria-labelledby="tab2" hidden>
+      <p class="sub">틱톡이나 인스타그램 주소를 넣으면 영상 속 말소리를 글로 적어 줘요.</p>
+      <div class="card">
+        <textarea id="surl" style="height:96px" aria-label="자막을 뽑을 영상 주소" placeholder="여기에 주소를 붙여 넣으세요"></textarea>
+        <div class="row"><button id="spaste">붙여넣기</button><button id="sclear">비우기</button><button id="spick">내 영상 고르기</button></div>
+        <button class="go" id="sgo">자막 추출</button>
+      </div>
+      <div id="said" aria-live="polite"></div>
+      <p class="note">글을 눌러 바로 고칠 수 있어요. 영상의 소리만 받아쓰기 서버(Cloudflare)로 보내고, 저장하지 않아요. 음악이 크거나 발음이 흐리면 틀릴 수 있어요.</p>
+    </section>
+    <section id="p1" role="tabpanel" aria-labelledby="tab1">
     <p class="sub">틱톡, 도우인, 샤오홍슈 주소를 섞어 붙여 넣으세요. 줄을 바꾸지 않아도 돼요.</p>
     <div class="card">
       <textarea id="urls" aria-label="영상 주소" placeholder="여기에 주소나 공유 문구를 붙여 넣으세요"></textarea>
@@ -70,20 +85,22 @@ dialog.log{width:min(420px,92vw);max-height:82vh;padding:0;overflow:hidden}dialo
     <button class="go" id="again" hidden>실패한 영상 모두 재시도</button>
     <ul id="list"></ul>
     <p class="note">받은 영상은 갤러리의 "일괄다운로드" 앨범에 저장돼요. <span id="bg">다 받을 때까지 앱을 켜 두세요.</span> 본인 영상이나 허락받은 영상만 받아 주세요.</p>
+    </section>
   </div>
 </div>
 <script>
 {
-const $=s=>document.querySelector(s),N=window.Native,sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],N=window.Native,sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const RELAY='https://douyin-down7.vanillas2ky7.workers.dev';
 $(N?'#ui':'#noapp').hidden=false;
 if(N){
 /* 앱과 주고받기 */
-const V=N.version();$('#upd').hidden=V>9;$('#exit').hidden=V<4;
+const V=N.version();$('#upd').hidden=V>10;$('#exit').hidden=V<4;
 /* 버전과 업데이트 내역. 같은 날 고친 것은 한 버전으로 묶고, 날짜가 바뀌면 번호를 1 올려 LOG 맨 위에 추가한다.
    날짜는 그 버전을 마지막으로 고친 날(한국 시각) 하나만 적는다. VER 는 설치 파일 번호 -> 그 파일이 나온 버전 */
-const VER={1:'1.1',2:'1.2',3:'1.2',4:'1.2',5:'1.2',6:'1.3',7:'1.3',8:'1.3',9:'1.3',10:'1.3'},LOG=[
+const VER={1:'1.1',2:'1.2',3:'1.2',4:'1.2',5:'1.2',6:'1.3',7:'1.3',8:'1.3',9:'1.3',10:'1.3',11:'1.4'},LOG=[
+  ['1.4','1월 1일',['자막 다운 탭 추가: 틱톡, 인스타그램 영상의 말소리를 글로 적고 복사하기','휴대폰에 있는 영상에서도 자막 뽑기','잘 안 들린 낱말을 "확인해 볼 곳"으로 표시']],
   ['1.3','12월 30일',['다른 앱을 쓰거나 화면을 꺼도 계속 받기','받는 동안 알림창에 전체 용량 기준으로 진행 상황 표시','받는 속도와 남은 시간, 걸린 시간 표시','받는 영상의 화질 표시, 다 받으면 막대가 녹색으로 바뀜','샤오홍슈 고화질은 로고 없는 1080p로 받기, 막혀 있으면 원본을 1080p로 줄여 저장','느린 서버에 걸리면 빠른 서버로 옮겨 받기','버전과 업데이트 내역 보기']],
   ['1.2','12월 29일',['샤오홍슈는 로고 없는 원본부터 받기','틱톡 영상 대신 로고 화면이 저장되던 문제 수정','주소 뒤에 다른 글자가 붙어도 인식','주소 전체 표시, 복사 버튼 추가','앱 화면이 자동으로 최신으로 바뀜','종료 버튼 추가, 마지막에 입력한 주소 기억','일시정지, 이어받기, 영상별 중지','실패하면 자동으로 다시 시도','중복된 주소를 "몇 번과 중복됨"으로 표시']],
   ['1.1','12월 27일',['첫 버전: 틱톡, 도우인, 샤오홍슈 영상을 한 번에 받아 갤러리에 저장']]
@@ -105,9 +122,11 @@ const fail=(why,detail)=>Object.assign(new Error(detail||why),{why});
 
 /* 주소 찾기 */
 const SITES=[['틱톡','tt',/^https?:\/\/([\w-]+\.)*tiktok\.com\//i],['도우인','dy',/^https?:\/\/([\w-]+\.)*(ies)?douyin\.com\//i],['샤오홍슈','xhs',/^https?:\/\/([\w-]+\.)*(xhslink\.(com|cn)|xiaohongshu\.com|rednote\.com)\//i]];
+const IG=['인스타','ig',/^https?:\/\/([\w-]+\.)*instagram\.com\/(?:[\w.]+\/)?(?:p|reels?|tv|share)\//i];
 const site=u=>SITES.find(s=>s[2].test(u)),ta=$('#urls');
 // 주소 뒤에 다른 글자가 붙어 와도(예: .../ZSxxxx/Top) 영상 주소까지만 남긴다
 const trim=u=>{const m=/^https?:\/\/(?:(?:vt|vm)\.tiktok\.com\/[\w-]+|(?:www\.|m\.)?tiktok\.com\/t\/[\w-]+|(?:www\.|m\.)?tiktok\.com\/@[^\/?#]*\/(?:video|photo)\/\d{15,20}|v\.douyin\.com\/[\w-]+|xhslink\.(?:com|cn)\/(?:[a-z]\/)?[\w-]+)/i.exec(u);return m?m[0]+(u[m[0].length]==='/'?'/':''):u};
+const links=t=>[...t.matchAll(/https?:\/\/[^\s"'<>\u0080-\uffff]+?(?=https?:\/\/|[\s"'<>\u0080-\uffff]|$)/gi)].map(m=>trim(m[0].replace(/[),.;!]+$/,'')));
 function parse(){
   const out=[],re=/https?:\/\/[^\s"'<>\u0080-\uffff]+?(?=https?:\/\/|[\s"'<>\u0080-\uffff]|$)/gi;
   for(const m of ta.value.matchAll(re)){const u=trim(m[0].replace(/[),.;!]+$/,''));if(site(u))out.push(u)}
@@ -373,8 +392,8 @@ function sum(){
   if(on&&!since)since=Date.now();if(!on&&since){ran+=Date.now()-since;since=0}
   $('#msg').textContent=items.length?`${items.length-d}개 중 ${n('ok')}개 저장됨`+(d?` · 중복 ${d}개`:'')+(n('bad')?` · 실패 ${n('bad')}개`:'')+(n('stop')?` · 중지 ${n('stop')}개`:'')+(paused&&busy?' · 일시정지':busy?' · '+(speed()?per(speed())+eta(rest(),speed()):'받는 중'):since||ran?` · 총 ${span(ran+(since&&Date.now()-since))} 걸림`:''):'';
   $('#top').hidden=!items.length;$('#pause').hidden=!busy||V<3;$('#pause').textContent=paused?'다시 시작':'전체 일시정지';$('#pause').className=paused?'rt':'';
-  $('#start').disabled=busy;$('#again').hidden=busy||!n('bad');N.keepOn(busy&&!paused);
-  const work=!!live().length||busy&&!paused;
+  $('#start').disabled=busy;$('#again').hidden=busy||!n('bad');N.keepOn(busy&&!paused||hearing);
+  const work=!!live().length||busy&&!paused||hearing;
   if(V>8)tell(work);else if(V>5)N.work(work,n('ok'),items.length-d);
 }
 // 최근 3초 동안 받은 양으로 속도를 낸다. 새로 받은 것이 없으면 0 으로 내려간다
@@ -390,6 +409,7 @@ function rest(){
 // 알림의 막대: 영상 개수가 아니라 전체 용량 가운데 받은 양. 새 영상의 크기를 알게 돼도 뒤로 가지는 않게 한다
 let most=-1,told=0;
 function tell(on){
+  if(hearing&&!live().length)return N.work2(on,-1,'자막 뽑는 중');
   const t=Date.now(),l=items.filter(x=>!['dup','bad','stop'].includes(x.s)),know=l.filter(x=>x.total);
   if(on&&t-told<900)return;told=on?t:0;
   if(know.length){
@@ -463,6 +483,108 @@ $('#list').onclick=e=>{
   if(a==='stop'){if(x.s==='run'){x.halt='one';N.halt(x.key);draw(x)}else if(x.s==='wait')set(x,{s:'stop'})}
   if(a==='go'){set(x,{s:'wait',force:true,tries:0,why:''});pump()}
 };
+/* 자막 다운: 영상을 받아 말소리만 꺼내고, 쉬는 곳에서 나눈 조각마다 두 번씩 받아쓴다. 두 번이 서로 다른 낱말은 확인해 보라고 알려 준다 */
+let said=[],hearing=false,sbatch=0;
+async function insta(url){
+  let code=(/\/(?:p|reels?|tv)\/([\w-]{5,})/.exec(url)||[])[1];
+  if(!code||/\/share\//.test(url)){const r=await http(url,{stop:'instagram\\.com/(?:[\\w.]+/)?(?:p|reel|tv)/[\\w-]{8,}'});code=(/instagram\.com\/(?:[\w.]+\/)?(?:p|reels?|tv)\/([\w-]{8,})/.exec(r.url||'')||[])[1]||code}
+  if(!code)throw fail('insta');
+  const at=`https://www.instagram.com/p/${code}/embed/captioned/`;
+  const read=body=>{
+    const t=String(body||'').replace(/\\+u0026/g,'&').replace(/\\+\//g,'/').replace(/\\+"/g,'"').replace(/&amp;/g,'&'),u=(/"video_url":"(https:[^"]+)"/.exec(t)||/"video_versions":\[.{0,400}?"url":"(https:[^"]+)"/.exec(t)||[])[1];
+    return u&&{id:code,title:'',author:(/"username":"([\w.]+)"/.exec(t)||[])[1],groups:[secure([u])],ref:'https://www.instagram.com/'};
+  };
+  let d=read((await http(at,{ref:'https://www.instagram.com/'})).body);
+  const look=String(last=>{const h=document.documentElement.innerHTML,v=document.querySelector('video'),s=v&&/^https:/.test(v.currentSrc||v.src)&&(v.currentSrc||v.src);if(s)return {body:JSON.stringify({video_url:s})};if(/video_url|video_versions/.test(h))return {body:h.slice(0,3e6)};return last?{body:''}:null});
+  for(const u of [at,`https://www.instagram.com/reel/${code}/`]){if(d)break;const p=await call(id=>N.page4(id,u,'',9000,look));d=read(p.value&&p.value.body)}
+  if(!d)throw fail('insta');return d;
+}
+const NAME=l=>{try{return new Intl.DisplayNames(['ko'],{type:'language'}).of(l)}catch(e){return l}};
+// 받아쓰기 기계가 조용한 곳에서 지어내곤 하는 말. 한 번이라도 다르게 들렸으면 뺀다
+const GHOST=/^(아멘|you|bye\.?|thank you\.?|thanks for watching\W*|시청해 ?주셔서 감사합니다\W*|구독과? ?좋아요.{0,20}|다음 영상에서 (만나요|뵙겠습니다)\W*|(mbc|kbs|sbs) ?뉴스.{0,12}|한글 ?자막.{0,20}|字幕.{0,30}|中文字幕.{0,30}|请不吝点赞.{0,40}|ご視聴ありがとうございました\W*)$/i;
+const bare=t=>t.toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]/gu,'');
+function doubt(a,b){   // 두 글에서 서로 다른 낱말끼리 짝짓는다
+  const cjk=/[\u3040-\u30ff\u4e00-\u9fff]/.test(a),cut=t=>(cjk?[...t.replace(/\s/g,'')]:t.split(/\s+/)).filter(w=>bare(w)),A=cut(a),B=cut(b),n=A.length,m=B.length,out=[];
+  if(!n||!m||n*m>4e6)return out;
+  const D=Array.from({length:n+1},()=>new Uint16Array(m+1));for(let i=n;i--;)for(let j=m;j--;)D[i][j]=bare(A[i])===bare(B[j])?D[i+1][j+1]+1:Math.max(D[i+1][j],D[i][j+1]);
+  let i=0,j=0,x=[],y=[];const put=()=>{const p=x.join(cjk?'':' '),q=y.join(cjk?'':' ');if((p||q)&&bare(p)!==bare(q))out.push([p,q]);x=[];y=[]};
+  while(i<n||j<m){if(i<n&&j<m&&bare(A[i])===bare(B[j])){put();i++;j++}else if(j>=m||i<n&&D[i+1][j]>=D[i][j+1])x.push(A[i++]);else y.push(B[j++])}
+  put();return out;
+}
+function lines(seg,lang){
+  const tight=/^(zh|ja|yue|th)$/.test(lang),dots=seg.filter(x=>/[.?!。？！…]$/.test(x.text)).length>seg.length*.3;let out='';
+  for(const x of seg){out+=x.text;out+=!dots||/[.?!。？！…]["”’)]?$/.test(x.text)?'\n':tight?'':' '}
+  return out.replace(/([.?!。？！…]["”’)]?)\s+(?=\S)/g,(m,p,i,t)=>/\d\.$/.test(t.slice(0,i+1))&&/\d/.test(t[i+m.length])?m:p+'\n').trim();
+}
+const SWHY={insta:'인스타그램이 로그인 없이는 이 영상을 보여 주지 않았어요. 인스타그램 앱에서 영상을 저장한 뒤 "내 영상 고르기"로 해 보세요',mute:'이 영상에는 소리가 없어요',none:'말소리를 찾지 못했어요. 음악만 있는 영상일 수 있어요',quota:'오늘 쓸 수 있는 무료 받아쓰기 양을 다 썼어요. 내일 오전 9시 이후에 다시 해 주세요',ai:'받아쓰기 서버가 잠시 응답하지 않아요. 조금 뒤 다시 눌러 주세요'};
+async function ask(y,n,q){
+  let e='ai';
+  for(let k=0;k<3;k++){
+    if(k)await sleep(1500*k);const r=await call(id=>N.hear(id,y.key,n,q));let j={};try{j=JSON.parse(r.body)}catch(x){}
+    if(r.status===200&&j.segments)return j;e=j.error==='quota'?'quota':r.error?'net':'ai';if(e==='quota')break;
+  }
+  throw fail(e);
+}
+async function hear(y){
+  const mine=sbatch,put=o=>{Object.assign(y,o);if(mine===sbatch)paint(y)};put({s:'run',why:'영상 찾는 중'});
+  try{
+    let got;
+    if(y.file)got=await call(id=>N.pick(id,y.key),v=>put({title:v.name||'내 영상',why:'소리 꺼내는 중'}));
+    else{
+      const k=site(y.url),d=k?await({tt:tiktok,dy:douyin,xhs})[k[1]](y.url,false):await insta(y.url);
+      put({title:[d.author&&'@'+d.author,d.title].filter(Boolean).join(' · ')||'영상',why:'영상 받는 중'});
+      got=await call(id=>N.speech(id,y.key,JSON.stringify([...d.groups,...(d.marked||[])]),d.ref,d.cookie||'',d.ua||'',4),v=>{if(v.total)put({why:`영상 받는 중 ${Math.round(v.got/v.total*100)}%`})});
+    }
+    if(got.stopped)return y.file?drop(y):0;
+    if(got.error)throw fail('dl',got.error);
+    if(got.name)y.title=got.name;
+    if(!got.parts)throw fail('mute');
+    let done=0;const n=got.parts,tell=()=>put({why:n>1?`받아쓰는 중 ${Math.round(done/n/2*100)}%`:'받아쓰는 중'});tell();
+    const A=[],B=[];A[0]=await ask(y,0,'');done++;tell();
+    const lang=A[0].sure>.6&&A[0].segments.length?A[0].lang:'',q=lang?'lang='+lang:'';
+    const jobs=[];for(let i=0;i<n;i++){if(i)jobs.push([A,i,q]);jobs.push([B,i,'vad=0'+(q?'&'+q:'')])}
+    await Promise.all([0,1,2].map(async()=>{for(let j;(j=jobs.shift())&&mine===sbatch;){j[0][j[1]]=await ask(y,j[1],j[2]);done++;tell()}}));
+    if(mine!==sbatch)return;
+    const all=[],ask2=[];
+    for(let i=0;i<n;i++){
+      const b=bare(B[i].segments.map(x=>x.text).join(' ')),keep=A[i].segments.filter(x=>!(GHOST.test(x.text)&&(x.p<-.3||!b.includes(bare(x.text)))));all.push(...keep);
+      for(const [p,o] of doubt(keep.map(x=>x.text).join(' '),B[i].segments.filter(x=>!GHOST.test(x.text)).map(x=>x.text).join(' ')))ask2.push([p,o]);
+      for(const x of keep)if(GHOST.test(x.text))ask2.push([x.text,'']);
+    }
+    if(!all.length)throw fail('none');
+    const l=lang||A.map(x=>x.lang).find(Boolean)||'';put({s:'ok',why:'',lang:l,text:lines(all,l),chk:ask2.filter(([p])=>p&&p.length<60).slice(0,12)});
+  }catch(e){put({s:'bad',why:SWHY[e.why]||WHY[e.why]||'오류가 났어요: '+String(e.message).slice(0,160)})}
+  finally{N.mute(y.key);if(V>2)N.drop(y.key)}
+}
+function drop(y){said=said.filter(x=>x!==y);const e=$('#said').querySelector(`[data-k="${y.key}"]`);if(e)e.remove()}
+function paint(y){
+  let e=$('#said').querySelector(`[data-k="${y.key}"]`);
+  if(!e){e=document.createElement('div');e.className='said';e.dataset.k=y.key;e.innerHTML='<div class="hd"><b class="tag"></b><b class="n"></b></div><p class="st2"></p><textarea hidden aria-label="추출한 자막" spellcheck="false"></textarea><p class="chk" hidden></p><button class="cpy" hidden>복사</button>';$('#said').append(e)}
+  const f=q=>e.querySelector(q),k=y.file?['내 영상','']:site(y.url)||IG,box=f('textarea');
+  f('.tag').className='tag '+k[1];f('.tag').textContent=k[0];f('.n').textContent=y.title||y.url||'내 영상';
+  f('.st2').textContent=y.s==='ok'?NAME(y.lang)+'로 들었어요':y.why;f('.st2').classList.toggle('bad',y.s==='bad');
+  const ok=y.s==='ok';box.hidden=f('.cpy').hidden=!ok;f('.chk').hidden=!(ok&&y.chk.length);
+  if(ok&&!box.value){box.value=y.text;const fit=()=>{box.style.height='auto';box.style.height=box.scrollHeight+2+'px'};fit();box.oninput=()=>{y.text=box.value;fit()};
+    f('.chk').innerHTML='확인해 볼 곳: '+y.chk.map(([p,o])=>`<b>${esc(p)}</b>${o?' (또는 '+esc(o)+')':''}`).join(', ');
+    f('.cpy').onclick=ev=>{N.copy(box.value);toast('자막을 복사했어요');const b=ev.currentTarget;b.textContent='복사했어요';b.classList.add('on');setTimeout(()=>{b.textContent='복사';b.classList.remove('on')},1500)}}
+}
+async function listen(list){
+  if(hearing)return toast('자막을 뽑는 중이에요. 끝난 뒤에 눌러 주세요');
+  sbatch++;said=list.map((x,i)=>({...x,key:'s'+sbatch+'-'+i,s:'wait',why:'기다리는 중'}));$('#said').innerHTML='';said.filter(y=>!y.file).forEach(paint);
+  hearing=true;$('#sgo').disabled=true;sum();
+  try{for(const y of [...said])await hear(y)}finally{hearing=false;$('#sgo').disabled=false;sum()}
+}
+const old=()=>V<11&&(toast('새 설치 파일로 업데이트해야 쓸 수 있어요'),true);
+$('#sgo').onclick=()=>{
+  if(old())return;const s=$('#surl');s.blur();const seen=new Set(),l=links(s.value).filter(u=>(site(u)||IG[2].test(u))&&!seen.has(plain(u))&&seen.add(plain(u)));
+  if(!l.length)return toast('틱톡이나 인스타그램 주소를 찾지 못했어요');listen(l.map(url=>({url})));
+};
+$('#spick').onclick=()=>{if(!old())listen([{file:true}])};
+$('#spaste').onclick=()=>{const t=N.clip().trim(),s=$('#surl');if(t)s.value=(s.value.trim()?s.value.trim()+'\n':'')+t;store('surl',s.value)};
+$('#sclear').onclick=()=>{if(hearing)return toast('자막을 뽑는 중이에요');$('#surl').value='';store('surl','');said=[];$('#said').innerHTML=''};
+$('#surl').value=store('surl')||'';$('#surl').oninput=e=>store('surl',e.target.value);
+const tab=n=>{for(const i of [1,2]){$('#tab'+i).setAttribute('aria-selected',i===n);$('#p'+i).hidden=i!==n}store('tab',n);for(const b of $$('#said textarea'))if(n===2){b.style.height='auto';b.style.height=b.scrollHeight+2+'px'}};
+$('#tab1').onclick=()=>tab(1);$('#tab2').onclick=()=>tab(2);if(store('tab')==='2')tab(2);
 let tt;
 function toast(t){let d=$('.toast');if(!d){d=document.createElement('div');d.className='toast';d.setAttribute('role','status');document.body.append(d)}d.textContent=t;d.hidden=false;clearTimeout(tt);tt=setTimeout(()=>d.hidden=true,1800)}
 function copy(u){
@@ -494,11 +616,11 @@ async function checkFresh(){
     if(r.ok&&t>Date.parse(document.lastModified)&&t>tried)newest=t;
   }catch(e){}
   asking=false;
-  if(newest)if(items.length||$('dialog'))$('#fresh').hidden=false;else fresh();
+  if(newest)if(items.length||said.length||$('dialog'))$('#fresh').hidden=false;else fresh();
 }
-$('#fresh button').onclick=()=>left()?toast('받는 중이에요. 다 받은 뒤에 눌러 주세요'):fresh();
+$('#fresh button').onclick=()=>left()||hearing?toast('받는 중이에요. 다 받은 뒤에 눌러 주세요'):fresh();
 document.addEventListener('visibilitychange',checkFresh);setInterval(checkFresh,60000);
-window.onShared=()=>add(N.shared());
+window.onShared=()=>{const t=N.shared();if(!t.trim())return;if(links(t).some(u=>IG[2].test(u))||!$('#p2').hidden){$('#surl').value=t.trim();store('surl',t.trim());tab(2)}else add(t)};
 ta.value=(V>3?N.saved():null)??store('urls')??'';for(const k of['q','par']){const v=store(k);if(v&&v!=='max')$('#'+k).value=v;$('#'+k).onchange=e=>store(k,e.target.value)}
 ta.oninput=count;count();onShared();checkFresh();
 }

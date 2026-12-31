@@ -38,3 +38,29 @@ edit(J, '    @JavascriptInterface public void halt(', """    @JavascriptInterfac
     @JavascriptInterface public void halt(""")
 edit('app/index.html', '/* 진행 */', """setTimeout(async()=>{if(parse().length>5)return;for(const [n,ms] of [['t_qhd.mp4',0],['t_turn.mp4',0],['t_fhd.mp4',0],['t_qhd.mp4',700]])console.log('SELFTEST shrink '+n+' '+ms+' '+JSON.stringify(await call(id=>N.shrinkTest(id,n,ms))))},4000);
 /* 진행 */""")
+
+# 받아쓰기: 정답 글이 있는 공개 음성(FLEURS)으로 44.1kHz 두 줄 소리 영상을 만들어 실제 서버까지 보내 본다
+import urllib.request, tarfile
+B = 'https://huggingface.co/datasets/google/fleurs/resolve/main/data/ko_kr/'
+ask = lambda u: urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'ilgwal-test'}), timeout=60)
+tsv = {l.split('\t')[1]: l.split('\t')[2] for l in ask(B + 'test.tsv').read().decode().splitlines() if l.count('\t') > 2}
+ref, k = [], 0
+with ask(B + 'audio/test.tar.gz') as x:
+    T = tarfile.open(fileobj=x, mode='r|gz')
+    for m in T:
+        f = m.name.split('/')[-1]
+        if f in tsv and tsv[f] not in ref:
+            open(f'/tmp/v{k}.wav', 'wb').write(T.extractfile(m).read()); ref.append(tsv[f]); k += 1
+            if k == 6: break
+subprocess.run('ffmpeg -y -v error ' + ' '.join(f'-i /tmp/v{i}.wav' for i in range(k)) + f' -f lavfi -i color=black:s=320x568:r=10 -filter_complex "concat=n={k}:v=0:a=1[a]" -map {k}:v -map "[a]" -shortest -c:v libx264 -preset ultrafast -c:a aac -ar 44100 -ac 2 app/t_voice.mp4', shell=True, check=True)
+open('/tmp/voice_ref.txt', 'w').write(' '.join(ref))
+edit(J, '    @JavascriptInterface public void mute(', """    @JavascriptInterface public void voiceTest(String id, String key) { pool.execute(() -> { try {
+      File f = new File(getCacheDir(), "t_voice.mp4"); try (InputStream in = getAssets().open("t_voice.mp4"); OutputStream o = new FileOutputStream(f)) { in.transferTo(o); }
+      long at = System.currentTimeMillis(); JSONObject r = voice(key, Voice.cut(media(f))); android.util.Log.i("Voice", "parts " + r + " ms " + (System.currentTimeMillis() - at)); emit(id, r);
+    } catch (Throwable e) { android.util.Log.w("Voice", e); emit(id, obj("error", msg(e))); } }); }
+    @JavascriptInterface public void mute(""")
+edit('app/index.html', 'got=await call(id=>N.speech(', "got=y.url.includes('TESTVOICE')?await call(id=>N.voiceTest(id,y.key)):await call(id=>N.speech(")
+edit('app/index.html', "async function insta(url){\n", "async function insta(url){\n  if(url.includes('TESTVOICE'))return {author:'test',groups:[['x']]};\n")
+edit('app/index.html', '/* 진행 */', """setTimeout(async()=>{if(parse().length>5)return;tab(2);await listen([{url:'https://www.instagram.com/reel/TESTVOICE12/'},{url:parse()[0]}]);
+for(const y of said)console.log('SELFTEST said '+JSON.stringify([y.s,y.why,y.lang,y.text,y.chk]));setTimeout(()=>tab(1),12000)},1500);
+/* 진행 */""")
