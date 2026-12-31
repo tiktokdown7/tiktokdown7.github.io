@@ -100,7 +100,7 @@ const V=N.version();$('#upd').hidden=V>11;$('#exit').hidden=V<4;
 /* 버전과 업데이트 내역. 같은 날 고친 것은 한 버전으로 묶고, 날짜가 바뀌면 번호를 1 올려 LOG 맨 위에 추가한다.
    날짜는 그 버전을 마지막으로 고친 날(한국 시각) 하나만 적는다. VER 는 설치 파일 번호 -> 그 파일이 나온 버전 */
 const VER={1:'1.1',2:'1.2',3:'1.2',4:'1.2',5:'1.2',6:'1.3',7:'1.3',8:'1.3',9:'1.3',10:'1.3',11:'1.4',12:'1.4'},LOG=[
-  ['1.4','1월 1일',['자막 다운 탭 추가: 틱톡, 인스타그램 영상의 말을 글로 적고 복사하기','영상 화면에 뜨는 자막을 먼저 쓰고, 없는 곳은 소리를 듣고 적기','휴대폰에 있는 영상에서도 자막 뽑기','잘 안 들린 낱말을 "확인해 볼 곳"으로 표시']],
+  ['1.4','1월 1일',['자막 다운 탭 추가: 틱톡, 인스타그램 영상의 말을 글로 적고 복사하기','영상 화면에 뜨는 자막을 먼저 쓰고, 없는 곳은 소리를 듣고 적기','휴대폰에 있는 영상에서도 자막 뽑기','헷갈린 곳은 다른 후보와 함께 표시','자막을 뽑는 동안 진행 막대 표시']],
   ['1.3','12월 30일',['다른 앱을 쓰거나 화면을 꺼도 계속 받기','받는 동안 알림창에 전체 용량 기준으로 진행 상황 표시','받는 속도와 남은 시간, 걸린 시간 표시','받는 영상의 화질 표시, 다 받으면 막대가 녹색으로 바뀜','샤오홍슈 고화질은 로고 없는 1080p로 받기, 막혀 있으면 원본을 1080p로 줄여 저장','느린 서버에 걸리면 빠른 서버로 옮겨 받기','버전과 업데이트 내역 보기']],
   ['1.2','12월 29일',['샤오홍슈는 로고 없는 원본부터 받기','틱톡 영상 대신 로고 화면이 저장되던 문제 수정','주소 뒤에 다른 글자가 붙어도 인식','주소 전체 표시, 복사 버튼 추가','앱 화면이 자동으로 최신으로 바뀜','종료 버튼 추가, 마지막에 입력한 주소 기억','일시정지, 이어받기, 영상별 중지','실패하면 자동으로 다시 시도','중복된 주소를 "몇 번과 중복됨"으로 표시']],
   ['1.1','12월 27일',['첫 버전: 틱톡, 도우인, 샤오홍슈 영상을 한 번에 받아 갤러리에 저장']]
@@ -550,7 +550,7 @@ function captions(frames){   // 장면마다 읽은 글자 -> 떠 있던 시간�
     let p=0;for(const g of groups){
       const most=Math.max(...g.map(r=>size(r[0]))),v={};
       for(const [t,c] of g)if(size(t)>=most*.85){(v[t]=v[t]||[0,0])[0]+=.5+c/100;v[t][1]++}
-      const t=Object.entries(v).sort((a,b)=>b[1][0]-a[1][0])[0],a=q.a+p*step;p+=g.length;
+      const t=Object.entries(v).sort((a,b)=>b[1][0]-a[1][0])[0].slice(),a=q.a+p*step;p+=g.length;
       out.push({a,b:groups.length>1?a+g.length*step:q.b+step,t:t[0],sure:t[1][1]/g.length,mid:q.mid,h:q.h,c:Math.max(...g.map(r=>r[1])),n:g.length,v:Object.entries(v).map(([t,x])=>[t,x[1]])});
     }
   }
@@ -565,6 +565,8 @@ function alike(a,b){
   return same(JO[x/588|0],JO[y/588|0],JA)&&same(JU[(x%588)/28|0],JU[(y%588)/28|0],MO)&&END[x%28]===END[y%28];
 }
 /* 화면에서 읽은 자막 한 줄을 같은 곳의 말소리와 글자마다 맞대어, 잘못 읽은 글자와 빠진 띄어쓰기를 바로잡는다 */
+// 된소리를 화면에서 예사소리로 읽었나 (때 -> 대). ㄲ 은 "할게"처럼 맞춤법이 헷갈리는 말이 많아 뺀다
+function hard(a,b){const x=a.charCodeAt(0)-44032,y=b.charCodeAt(0)-44032;return x>=0&&y>=0&&x<11172&&y<11172&&x%588===y%588&&['ㄷㄸ','ㅂㅃ','ㅅㅆ','ㅈㅉ'].includes(JO[x/588|0]+JO[y/588|0])}
 function weld(cap,raw,tight,sure,weak){
   const C=[],R=[];[...cap].forEach((c,i)=>{for(const d of bare(c))C.push([d,i])});[...raw].forEach((c,i)=>{for(const d of bare(c))R.push([d,i])});
   const n=C.length,m=R.length,D=Array.from({length:n+1},(_,i)=>{const l=new Uint16Array(m+1);l[0]=i;return l});for(let j=0;j<=m;j++)D[0][j]=j;
@@ -573,9 +575,12 @@ function weld(cap,raw,tight,sure,weak){
   const ok=i=>i<0||i>=n||to[i]>=0&&C[i][0]===R[to[i]][0],ch=[...cap],src=[...raw],odd=[];
   for(let i=0;i<n;i++){
     const j=to[i];if(j<0||ok(i)||!ok(i-1)||!ok(i+1))continue;const a=C[i][0],b=R[j][0];
-    const slip=/\d/.test(a)&&/\d/.test(b)||tight&&weak||/[가-힣]/.test(a)&&/[가-힣]/.test(b)&&!alike(a,b)||/[0olㅣ]/.test(a)&&/[가-힣\u4e00-\u9fff]/.test(b)&&!/[영공일이십백천만억零一二三四五六七八九十百千万]/.test(b);
-    if(slip&&sure(R.slice(Math.max(0,j-1),j+2).map(x=>x[0]).join(''))){odd.push(i);ch[C[i][1]]=src[R[j][1]]}
+    const count=/[영공일이삼사오육륙칠팔구십백천만억한하두둘세셋네넷다여섯일곱덟아홉열스무零〇一二两三四五六七八九十百千万]/;
+    const slip=/\d/.test(a)&&/[가-힣\u4e00-\u9fff]/.test(b)&&!count.test(b)||hard(a,b)||/\d/.test(a)&&/\d/.test(b)||tight&&weak||/[가-힣]/.test(a)&&/[가-힣]/.test(b)&&!alike(a,b)||/[0olㅣ]/.test(a)&&/[가-힣\u4e00-\u9fff]/.test(b)&&!/[영공일이십백천만억零一二三四五六七八九十百千万]/.test(b);
+    if(slip&&sure(R.slice(Math.max(0,j-1),j+2).map(x=>x[0]).join(''))){if(!/\d/.test(a)||/\d/.test(b))odd.push(i);ch[C[i][1]]=src[R[j][1]]}
   }
+  // 말소리에는 없는데 한글 사이에 낀 숫자 한 개 (오빠7가)
+  for(let i=1;i<n-1;i++)if(to[i]<0&&/\d/.test(C[i][0])&&ok(i-1)&&ok(i+1)&&to[i+1]===to[i-1]+1&&/[가-힣]/.test(C[i-1][0])&&/[가-힣]/.test(C[i+1][0])&&C[i+1][1]-C[i-1][1]===2){ch[C[i][1]]=''}
   const word=(j,k)=>{let q=0;for(;R[j]&&(!q||!/\s/.test(src.slice(Math.min(R[j][1],R[j-k][1])+1,Math.max(R[j][1],R[j-k][1])).join('')));j+=k)q++;return q};
   if(!tight)for(let i=n;--i>0;){const a=to[i-1],b=to[i];if(a>=0&&b>0&&word(a,-1)>1&&word(b,1)>1&&a>=0&&b===a+1&&ok(i-1)&&ok(i)&&C[i][1]===C[i-1][1]+1&&/^\s+$/.test(src.slice(R[a][1]+1,R[b][1]).join('')))ch.splice(C[i][1],0,' ')}
   // 중국어 자막에서 한 글자만 빠졌고 말소리에는 있으면 채운다
@@ -631,10 +636,10 @@ function mix(segs,caps,lang,dots,twice){
     let a=N[s][1],raw=S.slice(at,Math.max(at,a));let gap=fill(raw,prev&&prev.c,g.c);
     if(prev&&!/\s$/.test(gap)&&!/[\p{L}\p{N}]$/u.test(gap)&&!(tight&&gap))gap+=' ';
     // 앞 자막에 이미 마침표가 있으면 두 번 찍지 않는다
-    if(/[.?!,。？！，…]$/.test(out))gap=gap.replace(/^[.?!,。？！，…]+/,'');
+    if(/[.?!,。？！，…]$/.test(out))gap=gap.replace(/^\s*[.?!,。？！，…]+/,'');
     out+=gap+g.t;at=N[g.e-1][1]+1;prev={e:g.e,c:g.c};
   }
-  let tail=fill(S.slice(at),prev.c,null);if(/[.?!,。？！，…]$/.test(out))tail=tail.replace(/^[.?!,。？！，…]+/,'');out+=tail;
+  let tail=fill(S.slice(at),prev.c,null);if(/[.?!,。？！，…]$/.test(out))tail=tail.replace(/^\s*[.?!,。？！，…]+/,'');out+=tail;
   return {text:out.replace(/[ \t]{2,}/g,' ').replace(/ ?\n ?/g,'\n'),share,used:[...used],odd};
 }
 function alone(caps,total){   // 말소리 없이 화면 자막만 쓸 때: 같은 자리에서 계속 바뀌는 글을 고른다
@@ -660,14 +665,14 @@ async function hear(y){
     else{
       const k=site(y.url),d=k?await({tt:tiktok,dy:douyin,xhs})[k[1]](y.url,false):await insta(y.url);
       put({title:[d.author&&'@'+d.author,d.title].filter(Boolean).join(' · ')||'영상',why:'영상 받는 중'});
-      got=await call(id=>N.speech(id,y.key,JSON.stringify([...d.groups,...(d.marked||[])]),d.ref,d.cookie||'',d.ua||'',4),v=>{if(v.total)put({why:`영상 받는 중 ${Math.round(v.got/v.total*100)}%`})});
+      got=await call(id=>N.speech(id,y.key,JSON.stringify([...d.groups,...(d.marked||[])]),d.ref,d.cookie||'',d.ua||'',4),v=>{if(v.total){const p=Math.min(100,Math.round(v.got/v.total*100));put({why:`영상 받는 중 ${p}%`,pct:p*.4})}});
     }
     if(got.stopped)return y.file?drop(y):0;
     if(got.error)throw fail('dl',got.error);
     if(got.name)y.title=got.name;
     // 화면 글자는 소리와 함께 읽고 있다. 받아쓰기가 막혀도 화면 자막은 쓴다
-    let see=0,far0=0;const eye=V>11?call(id=>N.screen(id,y.key),v=>{see=v.got;if(far0)put({why:`화면 자막 읽는 중 ${see}%`})}):Promise.resolve({});
-    let done=0;const n=got.parts,tell=()=>put({why:n>1?`받아쓰는 중 ${Math.round(done/n/2*100)}%`:'받아쓰는 중'});tell();
+    let see=0,far0=0,done=0;const n=got.parts,part=()=>40+59*(V>11?((n?done/n/2:1)+see/100)/2:n?done/n/2:1);const eye=V>11?call(id=>N.screen(id,y.key),v=>{see=v.got;put({pct:part(),...(far0?{why:`화면 자막 읽는 중 ${see}%`}:{})})}):Promise.resolve({});
+    const tell=()=>put({pct:part(),why:n>1?`받아쓰는 중 ${Math.round(done/n/2*100)}%`:'받아쓰는 중'});tell();
     const A=[],B=[];let deaf='';
     try{
     if(!n)throw fail('mute');
@@ -708,13 +713,14 @@ async function hear(y){
 function drop(y){said=said.filter(x=>x!==y);const e=$('#said').querySelector(`[data-k="${y.key}"]`);if(e)e.remove()}
 function paint(y){
   let e=$('#said').querySelector(`[data-k="${y.key}"]`);
-  if(!e){e=document.createElement('div');e.className='said';e.dataset.k=y.key;e.innerHTML='<div class="hd"><b class="tag"></b><b class="n"></b></div><p class="st2"></p><textarea hidden aria-label="추출한 자막" spellcheck="false"></textarea><p class="chk" hidden></p><button class="cpy" hidden>복사</button>';$('#said').append(e)}
+  if(!e){e=document.createElement('div');e.className='said';e.dataset.k=y.key;e.innerHTML='<div class="hd"><b class="tag"></b><b class="n"></b></div><p class="st2"></p><div class="bar"><i></i></div><textarea hidden aria-label="추출한 자막" spellcheck="false"></textarea><p class="chk" hidden></p><button class="cpy" hidden>복사</button>';$('#said').append(e)}
   const f=q=>e.querySelector(q),k=y.file?['내 영상','']:site(y.url)||IG,box=f('textarea');
   f('.tag').className='tag '+k[1];f('.tag').textContent=k[0];f('.n').textContent=y.title||y.url||'내 영상';
   f('.st2').textContent=y.s==='ok'?y.how||NAME(y.lang)+'로 들었어요':y.why;f('.st2').classList.toggle('bad',y.s==='bad');
+  f('.bar').hidden=y.s==='bad';f('.bar').classList.toggle('done',y.s==='ok');f('.bar i').style.width=(y.s==='ok'?100:y.pct||0)+'%';
   const ok=y.s==='ok';box.hidden=f('.cpy').hidden=!ok;f('.chk').hidden=!(ok&&y.chk.length);
   if(ok&&!box.value){box.value=y.text;const fit=()=>{box.style.height='auto';box.style.height=box.scrollHeight+2+'px'};fit();box.oninput=()=>{y.text=box.value;fit()};
-    f('.chk').innerHTML='확인해 볼 곳: '+y.chk.map(([p,o])=>`<b>${esc(p)}</b>${o?' (또는 '+esc(o)+')':''}`).join(', ');
+    f('.chk').innerHTML='화면 자막과 소리가 서로 다르거나 헷갈린 곳이에요. 노란 글로 적었으니, 틀렸으면 위에서 고쳐 주세요.'+y.chk.map(([p,o])=>`<br><b>${esc(p)}</b>${o?' ← 다른 후보: '+esc(o):''}`).join('');
     f('.cpy').onclick=ev=>{N.copy(box.value);toast('자막을 복사했어요');const b=ev.currentTarget;b.textContent='복사했어요';b.classList.add('on');setTimeout(()=>{b.textContent='복사';b.classList.remove('on')},1500)}}
 }
 async function listen(list){
