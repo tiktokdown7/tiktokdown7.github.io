@@ -603,13 +603,13 @@ function weld(cap,raw,tight,sure,weak){
   const to=Array(n).fill(-1);for(let i=n,j=m;i&&j;){if(D[i][j]===D[i-1][j-1]+(C[i-1][0]!==R[j-1][0]))to[--i]=--j;else if(D[i][j]===D[i-1][j]+1)i--;else j--}
   const ok=i=>i<0||i>=n||to[i]>=0&&C[i][0]===R[to[i]][0],ch=[...cap],src=[...raw],odd=[],good=new Set();
   const count=/[영공일이삼사오육륙칠팔구십백천만억하한두둘세셋네넷다여섯일곱덟아홉열스무零〇一二两三四五六七八九十百千万]/,ha=/[가-힣]/;
-  // 화면 글자가 기준이다. 모양이 비슷한 다른 글자로 잘못 읽은 곳(염 -> 영, 도 -> 로)만 소리로 바로잡는다. 잇달아 세 글자까지 본다
+  // 화면 글자가 기준이다. 모양이 비슷한 다른 글자로 잘못 읽은 곳(염 -> 영, 도 -> 로)만 소리로 바로잡는다. 잇달아 세 글자까지 본다. 자막의 맨 앞과 맨 끝은 옆 낱말이 섞이기 쉬워 모양이 비슷할 때만 고친다
   for(let i=0;i<n;){
     if(to[i]<0||ok(i)){i++;continue}
     let e=i+1;while(e<n&&to[e]===to[e-1]+1&&!ok(e))e++;
     const len=e-i,j=to[i],a0=i;i=e;
     if(len>3||!ok(a0-1)||!ok(e)||a0&&to[a0-1]!==j-1||e<n&&to[e]!==j+len||!sure(R.slice(Math.max(0,j-1),j+len+1).map(x=>x[0]).join('')))continue;
-    const pair=Array.from({length:len},(_,k)=>[C[a0+k][0],R[j+k][0]]);if(len>1&&!pair.every(([a,b])=>ha.test(a)&&ha.test(b)&&looks(a,b)||/\d/.test(a)&&ha.test(b)&&!count.test(b)))continue;
+    const pair=Array.from({length:len},(_,k)=>[C[a0+k][0],R[j+k][0]]);if((len>1||a0===0||e===n)&&!tight&&!pair.every(([a,b])=>ha.test(a)&&ha.test(b)&&looks(a,b)||/\d/.test(a)&&ha.test(b)&&!count.test(b)))continue;
     pair.forEach(([a,b],k)=>{
       if(/\d/.test(a)&&/\d/.test(b)||tight&&weak||/\d/.test(a)&&/[가-힣\u4e00-\u9fff]/.test(b)&&!count.test(b)||hard(a,b)||ha.test(a)&&ha.test(b)&&!alike(a,b)||/[olㅣ]/.test(a)&&/[가-힣\u4e00-\u9fff]/.test(b)){ch[C[a0+k][1]]=src[R[j+k][1]];good.add(a0+k)}
     });
@@ -659,10 +659,12 @@ function mix(segs,caps,lang,dots,twice){
   const fill=(raw,l,r)=>{   // 두 자막 사이에 남은 말소리
     const n=size(raw),full=share>.55&&l&&r;
     if(share>.55){
-      const a=l?l.b-400:-1,b=r?r.a+400:1e12,c=band.filter(c=>c.a>=a&&c.b<=b+400&&!(l&&near(l.t,c.t)>.6)&&!(r&&near(r.t,c.t)>.6));
+      const a=l?l.b-400:-1,b=r?r.a+400:1e12,c=band.filter(c=>c.a>=a&&c.b<=b+400&&![l,r].some(x=>x&&(near(x.t,c.t)>.6||bare(x.t).includes(bare(c.t)))));
       if(c.length){const t=c.map(x=>x.t).join(tight?'':' ');if(n&&size(t)*2.2>=n||!n&&size(t)>2){c.forEach(x=>used.add(x));if(n)odd.push([t,raw.trim()]);const mark=/^[.?!,。？！，]*\s*/.exec(raw)[0];return (l?mark:'')+(/\s$/.test(mark)||!l?'':' ')+t+(n&&(/[.?!。？！]\s*$/.exec(raw)||[''])[0]||'')+' '}}
     }
     if(!n)return raw;
+    // 자막이 끊기지 않고 이어지는 동안에는 소리로 들은 말을 끼워 넣지 않는다
+    if(l&&r&&r.a-l.b<500)return raw.replace(/[\p{L}\p{N}]/gu,'').replace(/\s+/g,' ').replace(/^ (?=[.?!,])/,'')||' ';
     if(full&&n<=2&&/^\S|\S$/.test(raw)){const ends=/^[^\s.,?!。，？！]/.test(raw),starts=/[^\s.,?!。，？！]$/.test(raw);if(ends||starts)return raw.replace(/[\p{L}\p{N}]/gu,'')||' '}
     return raw;
   };
