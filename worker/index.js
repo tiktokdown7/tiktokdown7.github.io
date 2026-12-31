@@ -135,7 +135,7 @@ async function speech(req, env, q) {
   if (+(req.headers.get('Content-Length') || 0) > 4e6) return Response.json({ error: 'big' }, { status: 413 });
   const audio = await req.text(), lang = q.get('lang') || '';
   if (audio.length < 1000 || audio.length > 4e6 || !audio.startsWith('UklGR')) return Response.json({ error: 'audio' }, { status: 400 });
-  const opt = { audio, task: 'transcribe', vad_filter: true, condition_on_previous_text: false, beam_size: 5 };
+  const opt = { audio, task: 'transcribe', vad_filter: q.get('vad') !== '0', condition_on_previous_text: false, beam_size: 5 };
   if (/^[a-z]{2,3}$/.test(lang)) opt.language = lang;
   try {
     const r = await env.AI.run('@cf/openai/whisper-large-v3-turbo', opt), i = r.transcription_info || {};
@@ -145,6 +145,24 @@ async function speech(req, env, q) {
     const m = String(e.message || e);
     return Response.json({ error: /neuron|quota|limit|4006|3036/i.test(m) ? 'quota' : 'ai', message: m.slice(0, 200) }, { status: 502 });
   }
+}
+
+// 받아쓴 글 다듬기. 같은 소리를 두 번 받아쓴 글을 견줘 잘못 들은 낱말, 띄어쓰기, 문장 부호만 고친다
+//   POST /fix  본문: {a, b, lang, hint}  -> {text}
+const MODELS = { gemma: '@cf/google/gemma-4-26b-a4b-it', oss: '@cf/openai/gpt-oss-120b', qwen: '@cf/qwen/qwen3.8-27b' };
+async function fix(req, env, q) {
+  const t = await req.text();
+  if (t.length > 40000) return Response.json({ error: 'big' }, { status: 413 });
+  const { a, b, lang, hint } = JSON.parse(t);
+  const system = `You proofread speech-recognition transcripts. You get two automatic transcripts (A and B) of the SAME audio, language code "${String(lang).slice(0, 5)}", and sometimes the video's caption for spelling of names.
+Return the single most likely exact transcript of what was said.
+Rules: keep the same language; never translate, summarize, reorder, add or rephrase; keep every sentence that was really spoken, even if only one transcript has it; where A and B differ choose what fits the context and sound; fix only clearly misheard words, spelling, spacing and punctuation; delete text that is a typical recognition artifact and not speech (subtitle credits, "thanks for watching" that only one transcript has). Do not use the caption as content. Output only the transcript text, one sentence per line.`;
+  const user = `A:\n${a}\n\nB:\n${b}${hint ? `\n\nCaption:\n${String(hint).slice(0, 400)}` : ''}`;
+  try {
+    const r = await env.AI.run(MODELS[q.get('m')] || MODELS.gemma, { messages: [{ role: 'system', content: system }, { role: 'user', content: user }], temperature: 0, max_tokens: 6000 });
+    const text = r.choices?.[0]?.message?.content ?? r.response ?? r.output?.flatMap(o => o.content || []).map(c => c.text || '').join('') ?? '';
+    return Response.json({ text: String(text).trim(), usage: r.usage, keys: Object.keys(r) });
+  } catch (e) { return Response.json({ error: 'ai', message: String(e.message || e).slice(0, 200) }, { status: 502 }); }
 }
 
 export default {
@@ -157,6 +175,7 @@ export default {
       else if (u.pathname === '/info') res = Response.json(await info(u.searchParams.get('url') || ''));
       else if (u.pathname === '/resolve') res = Response.json(await resolve(u.searchParams.get('url') || ''));
       else if (u.pathname === '/speech') res = await speech(req, env, u.searchParams);
+      else if (u.pathname === '/fix') res = await fix(req, env, u.searchParams);
       else if (u.pathname === '/file') res = await file(u.searchParams.get('u') || '', u.searchParams.get('r') || '');
       else res = new Response('not found', { status: 404 });
     } catch (e) { res = Response.json({ error: 'server', message: e.message }, { status: 502 }); }
