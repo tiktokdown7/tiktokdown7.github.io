@@ -64,7 +64,7 @@ dialog.log{width:min(420px,92vw);max-height:82vh;padding:0;overflow:hidden}dialo
     <div class="upd" id="fresh" hidden>화면이 새로 바뀌었어요. <button>지금 적용</button></div>
     <div class="tabs" role="tablist"><button role="tab" id="tab1" aria-selected="true" aria-controls="p1">영상 다운</button><button role="tab" id="tab2" aria-selected="false" aria-controls="p2">자막 다운</button></div>
     <section id="p2" role="tabpanel" aria-labelledby="tab2" hidden>
-      <p class="sub">틱톡이나 인스타그램 주소를 넣으면 영상 속 말소리를 글로 적어 줘요.</p>
+      <p class="sub">틱톡이나 인스타그램 주소를 넣으면 영상 속 말을 글로 적어 줘요. 화면에 뜨는 자막이 있으면 그것을 먼저 써요.</p>
       <div class="card">
         <textarea id="surl" style="height:96px" aria-label="자막을 뽑을 영상 주소" placeholder="여기에 주소를 붙여 넣으세요"></textarea>
         <div class="row"><button id="spaste">붙여넣기</button><button id="sclear">비우기</button><button id="spick">내 영상 고르기</button></div>
@@ -557,7 +557,7 @@ function captions(frames){   // 장면마다 읽은 글자 -> 떠 있던 시간�
   return out.filter(q=>!/^@|^(tiktok|抖音|小红书|instagram|kwai|快手)/i.test(q.t)&&!/^(抖音号|小红书号)/.test(q.t)).map(q=>({...q,still:q.b-q.a>Math.max(9000,last*.4)}));
 }
 // 두 글자가 비슷하게 들리나. 비슷하면 받아쓰기가 틀린 것이고, 전혀 다르면 화면 글자를 잘못 읽은 것이다
-const JA=['ㄱㄲㅋ','ㄷㄸㅌ','ㅂㅃㅍ','ㅅㅆ','ㅈㅉㅊ','ㅇㅎ'],JO='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ',MO=['ㅐㅔㅒㅖㅢ','ㅡㅣ','ㅚㅙㅞ','ㅗㅓㅜㅡ','ㅛㅕㅠ','ㅟㅢㅣ'],JU='ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ';
+const JA=['ㄱㄲㅋ','ㄷㄸㅌ','ㅂㅃㅍ','ㅅㅆ','ㅈㅉㅊ','ㅇㅎ'],JO='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ',MO=['ㅐㅔㅒㅖㅢ','ㅡㅣ','ㅔㅣ','ㅚㅙㅞ','ㅗㅓㅜㅡ','ㅛㅕㅠ','ㅟㅢㅣ'],JU='ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ';
 const END=['','ㄱ','ㄱ','ㄱ','ㄴ','ㄴ','ㄴ','ㄷ','ㄹ','ㄱ','ㅁ','ㄹ','ㄹ','ㄹ','ㅂ','ㄹ','ㅁ','ㅂ','ㅂ','ㄷ','ㄷ','ㅇ','ㄷ','ㄷ','ㄱ','ㄷ','ㅂ','ㄷ'];
 function alike(a,b){
   const x=a.charCodeAt(0)-44032,y=b.charCodeAt(0)-44032;if(x<0||y<0||x>11171||y>11171)return true;
@@ -611,7 +611,7 @@ function mix(segs,caps,lang,dots,twice){
   let odd=[];
   for(const g of got){   // 여러 번 읽은 것 가운데 말소리와 가장 가까운 것을 고르고, 글자마다 맞댄다
     const raw=S.slice(N[g.s][1],N[g.e-1][1]+1),k=bare(raw),top=Math.max(1,...g.c.v.map(v=>v[1])),l=g.c.v.filter(v=>v[1]>=top*.3).map(v=>[v[0],far(bare(v[0]),k),v[1]]).sort((a,b)=>a[1]-b[1]||b[2]-a[2]);
-    const first=(l[0]?l[0][0]:g.c.t).replace(/^[「『\[(【|·.,\-~]+(?![^「『\[(【]*[」』\])】])/,'').trim(),[t,fixed]=weld(first,raw,tight,x=>!twice||twice.includes(x),g.c.n<2);
+    const first=(l[0]?l[0][0]:g.c.t).replace(/^[「『\[(【|·.,\-~]+(?![^「『\[(【]*[」』\])】])/,'').replace(/[{}|]+|("")+/g,'').trim(),[t,fixed]=weld(first,raw,tight,x=>!twice||twice.includes(x),g.c.n<2);
     g.t=t;const d=far(bare(t),k);if(fixed)odd.push([t,first]);else if(d>=2&&d/size(t)>.22||tight&&d)odd.push([t,raw.trim()]);
   }
   const share=got.reduce((n,g)=>n+g.e-g.s,0)/N.length,used=new Set(got.map(g=>g.c)),band=caps.filter(c=>!used.has(c)&&!c.still&&Math.abs(c.mid-mid)<55&&c.h>h*.65&&c.h<h*1.5&&c.n>1);
