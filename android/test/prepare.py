@@ -72,6 +72,19 @@ ass += [f'Dialogue: 0,0:00:00.00,{clock(now)},T,오늘의 상식 모음', f'Dial
 open('/tmp/s.ass', 'w').write('\n'.join(ass) + '\n')
 subprocess.run('ffmpeg -y -v error ' + ' '.join(f'-i /tmp/v{i}.wav' for i in range(k)) + f' -f lavfi -i gradients=s=720x1280:r=30:speed=0.05:c0=0x806040:c1=0x406080:c2=0xa0a090:n=3 -filter_complex "concat=n={k}:v=0:a=1[a];[{k}:v]ass=/tmp/s.ass[v]" -map "[v]" -map "[a]" -shortest -c:v libx264 -pix_fmt yuv420p -preset ultrafast -crf 26 -c:a aac -ar 44100 -ac 2 app/t_voice.mp4', shell=True, check=True)
 open('/tmp/voice_ref.txt', 'w').write(' '.join(ref))
+# 유튜브: 같은 글을 손글씨 글꼴로 띄운 영상과, 군데군데 잘못 들은 것처럼 바꾼 자막을 흉내 낸 페이지(yt.py)로 보여 준다
+import json, os
+os.makedirs('/tmp/yt', exist_ok=True); pen = open('/tmp/s.ass').read().replace('S,Noto Sans CJK KR,50,', 'S,Nanum Pen,84,'); open('/tmp/p.ass', 'w').write(pen)
+subprocess.run('ffmpeg -y -v error -f lavfi -i gradients=s=720x1280:r=30:speed=0.05:c0=0x806040:c1=0x406080:c2=0xa0a090:n=3 -vf ass=/tmp/p.ass -t 40 -c:v libx264 -pix_fmt yuv420p -preset ultrafast -crf 26 -g 30 -movflags +faststart /tmp/yt/v.mp4', shell=True, check=True)
+ev, at = [], 0
+for i in range(k):
+    d = float(subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f'/tmp/v{i}.wav'])); t = re.sub(r'[.,]', '', ref[i]).replace('프랑스', '프랑쓰').replace('침략', '침낙').replace('안내', '안네').replace('경고', '견고')
+    if at < 40: ev.append({'tStartMs': int(at * 1000), 'dDurationMs': int(d * 1000), 'segs': [{'utf8': t}]})
+    at += d
+json.dump({'events': ev}, open('/tmp/yt/cap.json', 'w'))
+edit('app/index.html', "const at='https://www.youtube.com/watch?v='", "const at='http://localhost:8000/watch?v='")
+edit('app/index.html', "v=(r.value||{}).cap||{err:'read'};eyes=r}", "v=(r.value||{}).cap||{err:'read'};eyes=r;console.log('SELFTEST film '+Object.keys(r)+' '+(r.ko||[]).length+' err='+(v.err||r.error));if(r.ko)console.log('SELFTEST caps yt '+JSON.stringify(captions(r.ko).slice(0,60).map(c=>[Math.round(c.a),Math.round(c.b),c.n,c.t])))}")
+edit('android/AndroidManifest.xml', 'usesCleartextTraffic="false"', 'usesCleartextTraffic="true"')
 edit(J, '    @JavascriptInterface public void mute(', """    @JavascriptInterface public void voiceTest(String id, String key) { pool.execute(() -> { try {
       File f = new File(getCacheDir(), "t_voice.mp4"); try (InputStream in = getAssets().open("t_voice.mp4"); OutputStream o = new FileOutputStream(f)) { in.transferTo(o); }
       long at = System.currentTimeMillis(); JSONObject r = voice(key, f, null, null); android.util.Log.i("Voice", "parts " + r + " ms " + (System.currentTimeMillis() - at)); emit(id, r);
@@ -80,6 +93,6 @@ edit(J, '    @JavascriptInterface public void mute(', """    @JavascriptInterfac
 edit('app/index.html', 'const eyes=await eye;', "const te=Date.now(),eyes=await eye;console.log('SELFTEST eyes +'+(Date.now()-te)+'ms '+Object.keys(eyes).map(k=>k+':'+(eyes[k].length||0)));for(const k of ['ko','zh'])if(eyes[k])console.log('SELFTEST caps '+k+' '+JSON.stringify(captions(eyes[k]).slice(0,60).map(c=>[Math.round(c.a),Math.round(c.b),Math.round(c.mid),c.h,c.n,c.t])));")
 edit('app/index.html', 'got=await call(id=>N.speech(', "got=y.url.includes('TESTVOICE')?await call(id=>N.voiceTest(id,y.key)):await call(id=>N.speech(")
 edit('app/index.html', "async function insta(url){\n", "async function insta(url){\n  if(url.includes('TESTVOICE'))return {author:'test',groups:[['x']]};\n")
-edit('app/index.html', '/* 진행 */', """setTimeout(async()=>{if(parse().length!==1)return;tab(2);await listen([{url:'https://www.instagram.com/reel/TESTVOICE12/'},{url:parse()[0]}]);
+edit('app/index.html', '/* 진행 */', """setTimeout(async()=>{if(parse().length!==1)return;tab(2);await listen([{url:'https://youtu.be/TEST_aaaaaa'},{url:'https://youtu.be/NOCAP_aaaaa'},{url:'https://www.instagram.com/reel/TESTVOICE12/'},{url:parse()[0]}]);
 for(const y of said)console.log('SELFTEST said '+JSON.stringify([y.s,y.why||y.how,y.lang,y.text,y.chk]));setTimeout(()=>tab(1),12000)},1500);
 /* 진행 */""")

@@ -60,7 +60,7 @@ dialog.log{width:min(420px,92vw);max-height:82vh;padding:0;overflow:hidden}dialo
   <header><div class="ttl"><h1>일괄 다운로드</h1><button id="ver" aria-haspopup="dialog" hidden></button></div><button id="exit" hidden>종료</button></header>
   <div id="noapp" hidden><p class="sub">이 화면은 안드로이드 앱에서만 작동해요. 틱톡, 도우인, 샤오홍슈 영상을 한꺼번에 받아 갤러리에 저장하는 앱이에요.</p><a class="get" href="/app.apk" download>안드로이드 앱 내려받기</a><p class="note">안드로이드 10 이상에서 쓸 수 있어요.</p></div>
   <div id="ui" hidden>
-    <div class="upd" id="upd" hidden>영상 화면에 뜨는 자막도 읽는 새 설치 파일이 나왔어요. <a href="/app.apk">업데이트 받기</a></div>
+    <div class="upd" id="upd" hidden>유튜브 화면 자막도 읽는 새 설치 파일이 나왔어요. <a href="/app.apk">업데이트 받기</a></div>
     <div class="upd" id="fresh" hidden>화면이 새로 바뀌었어요. <button>지금 적용</button></div>
     <div class="tabs" role="tablist"><button role="tab" id="tab1" aria-selected="true" aria-controls="p1">영상 다운</button><button role="tab" id="tab2" aria-selected="false" aria-controls="p2">자막 다운</button></div>
     <section id="p2" role="tabpanel" aria-labelledby="tab2" hidden>
@@ -96,10 +96,10 @@ const RELAY='https://douyin-down7.vanillas2ky7.workers.dev';
 $(N?'#ui':'#noapp').hidden=false;
 if(N){
 /* 앱과 주고받기 */
-const V=N.version();$('#upd').hidden=V>11;$('#exit').hidden=V<4;
+const V=N.version();$('#upd').hidden=V>12;$('#exit').hidden=V<4;
 /* 버전과 업데이트 내역. 같은 날 고친 것은 한 버전으로 묶고, 날짜가 바뀌면 번호를 1 올려 LOG 맨 위에 추가한다.
    날짜는 그 버전을 마지막으로 고친 날(한국 시각) 하나만 적는다. VER 는 설치 파일 번호 -> 그 파일이 나온 버전 */
-const VER={1:'1.1',2:'1.2',3:'1.2',4:'1.2',5:'1.2',6:'1.3',7:'1.3',8:'1.3',9:'1.3',10:'1.3',11:'1.4',12:'1.4'},LOG=[
+const VER={1:'1.1',2:'1.2',3:'1.2',4:'1.2',5:'1.2',6:'1.3',7:'1.3',8:'1.3',9:'1.3',10:'1.3',11:'1.4',12:'1.4',13:'1.4'},LOG=[
   ['1.4','1월 1일',['자막 다운 탭 추가: 인스타그램, 유튜브, 틱톡 영상의 말을 글로 적고 복사하기','영상 화면에 뜨는 자막을 먼저 쓰고, 없는 곳은 소리를 듣고 적기','휴대폰에 있는 영상에서도 자막 뽑기','자막을 뽑는 동안 진행 막대 표시']],
   ['1.3','12월 30일',['다른 앱을 쓰거나 화면을 꺼도 계속 받기','받는 동안 알림창에 전체 용량 기준으로 진행 상황 표시','받는 속도와 남은 시간, 걸린 시간 표시','받는 영상의 화질 표시, 다 받으면 막대가 녹색으로 바뀜','샤오홍슈 고화질은 로고 없는 1080p로 받기, 막혀 있으면 원본을 1080p로 줄여 저장','느린 서버에 걸리면 빠른 서버로 옮겨 받기','버전과 업데이트 내역 보기']],
   ['1.2','12월 29일',['샤오홍슈는 로고 없는 원본부터 받기','틱톡 영상 대신 로고 화면이 저장되던 문제 수정','주소 뒤에 다른 글자가 붙어도 인식','주소 전체 표시, 복사 버튼 추가','앱 화면이 자동으로 최신으로 바뀜','종료 버튼 추가, 마지막에 입력한 주소 기억','일시정지, 이어받기, 영상별 중지','실패하면 자동으로 다시 시도','중복된 주소를 "몇 번과 중복됨"으로 표시']],
@@ -529,14 +529,6 @@ const NAME=l=>{try{return new Intl.DisplayNames(['ko'],{type:'language'}).of(l)}
 // 받아쓰기 기계가 조용한 곳에서 지어내곤 하는 말. 한 번이라도 다르게 들렸으면 뺀다
 const GHOST=/^(아멘|you|bye\.?|thank you\.?|thanks for watching\W*|시청해 ?주셔서 감사합니다\W*|구독과? ?좋아요.{0,20}|다음 영상에서 (만나요|뵙겠습니다)\W*|(mbc|kbs|sbs) ?뉴스.{0,12}|한글 ?자막.{0,20}|字幕.{0,30}|中文字幕.{0,30}|请不吝点赞.{0,40}|ご視聴ありがとうございました\W*)$/i;
 const bare=t=>t.toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]/gu,'');
-function doubt(a,b){   // 두 글에서 서로 다른 낱말끼리 짝짓는다
-  const cjk=/[\u3040-\u30ff\u4e00-\u9fff]/.test(a),cut=t=>(cjk?[...t.replace(/\s/g,'')]:t.split(/\s+/)).filter(w=>bare(w)),A=cut(a),B=cut(b),n=A.length,m=B.length,out=[];
-  if(!n||!m||n*m>4e6)return out;
-  const D=Array.from({length:n+1},()=>new Uint16Array(m+1));for(let i=n;i--;)for(let j=m;j--;)D[i][j]=bare(A[i])===bare(B[j])?D[i+1][j+1]+1:Math.max(D[i+1][j],D[i][j+1]);
-  let i=0,j=0,x=[],y=[];const put=()=>{const p=x.join(cjk?'':' '),q=y.join(cjk?'':' ');if((p||q)&&bare(p)!==bare(q))out.push([p,q]);x=[];y=[]};
-  while(i<n||j<m){if(i<n&&j<m&&bare(A[i])===bare(B[j])){put();i++;j++}else if(j>=m||i<n&&D[i+1][j]>=D[i][j+1])x.push(A[i++]);else y.push(B[j++])}
-  put();return out;
-}
 const dotted=seg=>seg.filter(x=>/[.?!。？！…]$/.test(x.text)).length>seg.length*.3;
 const tidy=t=>t.replace(/([.?!。？！…]["”’)]?)\s+(?=\S)/g,(m,p,i,t)=>/\d\.$/.test(t.slice(0,i+1))&&/\d/.test(t[i+m.length])?m:p+'\n').replace(/([。？！?!])(?=[\u3040-\u30ff\u4e00-\u9fff])/g,'$1\n').trim();
 function lines(seg,lang){
@@ -651,7 +643,7 @@ function mix(segs,caps,lang,dots,twice){
   let odd=[];
   for(const g of got){   // 여러 번 읽은 것 가운데 말소리와 가장 가까운 것을 고르고, 글자마다 맞댄다
     const raw=S.slice(N[g.s][1],N[g.e-1][1]+1),k=bare(raw),top=Math.max(1,...g.c.v.map(v=>v[1])),l=g.c.v.filter(v=>v[1]>=top*.3).map(v=>[v[0],far(bare(v[0]),k),v[1]]).sort((a,b)=>a[1]-b[1]||b[2]-a[2]);
-    const first=(l[0]?l[0][0]:g.c.t).replace(/^[「『\[(【|·.,\-~]+(?![^「『\[(【]*[」』\])】])/,'').replace(/[{}|]+|("")+/g,'').trim(),[t,fixed]=weld(first,raw,tight,x=>!twice||twice.includes(x),g.c.n<2);
+    const first=(l[0]?l[0][0]:g.c.t).replace(/^[「『\[(【|·.,\-~]+(?![^「『\[(【]*[」』\])】])/,'').replace(/[{}|]+|("")+/g,'').trim(),[t,fixed]=weld(first,raw,tight,x=>!twice||(typeof twice==='function'?twice(x,g.c):twice.includes(x)),g.c.n<2);
     g.t=t;const d=far(bare(t),k);if(fixed)odd.push([t,first]);else if(d>=2&&d/size(t)>.22||tight&&d)odd.push([t,raw.trim()]);
   }
   const share=got.reduce((n,g)=>n+g.e-g.s,0)/N.length,used=new Set(got.map(g=>g.c)),band=caps.filter(c=>!used.has(c)&&!c.still&&Math.abs(c.mid-mid)<55&&c.h>h*.65&&c.h<h*1.5&&c.n>1);
@@ -711,25 +703,62 @@ const ytLook=String(last=>{
   if(age>6000&&!S.panel){const b=q('ytd-video-description-transcript-section-renderer button');if(b){S.panel=1;b.click()}}
   return last?{...out,err:'read'}:null;
 });
-function ytLines(v){   // 유튜브 자막 -> 문장마다 줄을 나눈 글
+// 영상을 소리 없이 두 배 빠르기로 틀고 0.3초마다 한 장면씩 건넨다. 광고가 나오는 동안은 기다린다
+const ytFilm='(last,busy)=>{const cap=('+ytLook+');'+String(()=>{
+  const w=window,S=w.__film=w.__film||{t0:Date.now(),at:-1,n:0},p=document.getElementById('movie_player'),v=document.querySelector('#movie_player video')||document.querySelector('video');
+  if(!S.cap)S.cap=cap(last||S.over&&Date.now()-S.over>8000);
+  if(S.cap&&S.cap.err&&!/^(none|read)$/.test(S.cap.err)||last)return {end:true,cap:S.cap};
+  if(S.over)return S.cap?{end:true,cap:S.cap}:null;
+  if(!v)return null;
+  v.muted=true;if(p&&p.mute)p.mute();
+  if(p&&/\bad-(showing|interrupting)\b/.test(p.className)){S.ad=S.ad||Date.now();return Date.now()-S.ad<120000?{wait:1}:null}
+  const all=v.duration;if(!(all>0)||!isFinite(all)){if(v.paused){const q=v.play();q&&q.catch(()=>{})}return null}
+  if(!S.on){S.on=1;if(v.currentTime>.5)v.currentTime=0;try{p.setPlaybackQualityRange&&p.setPlaybackQualityRange('hd720','hd1080')}catch(e){}}
+  if(v.playbackRate!==2)v.playbackRate=2;
+  const t=v.currentTime,gap=Math.max(.3,all/900);
+  if(t>=all-.25||v.ended||t>900){v.pause();S.over=Date.now();return {wait:1}}
+  if(busy>2){v.pause();return {wait:1}}
+  if(v.paused){const q=v.play();q&&q.catch(()=>{})}
+  if(v.readyState<2||v.seeking||!v.videoWidth||t-S.at<gap)return null;
+  S.at=t;const k=Math.min(1,720/Math.min(v.videoWidth,v.videoHeight)),c=S.c=S.c||document.createElement('canvas'),W=Math.round(v.videoWidth*k),H=Math.round(v.videoHeight*k);if(c.width!==W||c.height!==H){c.width=W;c.height=H}
+  const g=c.getContext('2d',{willReadFrequently:true});
+  g.filter=S.n++%2?'grayscale(1) brightness(.75) contrast(2.2)':'none';   // 한 장 걸러 배경을 어둡게 해서, 서로 다른 눈으로 읽는다
+  try{g.drawImage(v,0,0,W,H);return {img:c.toDataURL('image/jpeg',.9).split(',')[1],at:Math.round(t*1000),all:Math.round(all*1000)}}catch(e){S.over=Date.now();return {wait:1}}
+}).replace(/^\(\)=>\{/,'')
+function ytSegs(v){   // 유튜브 자막 -> 문장마다 줄을 나눈 글
   let seg=[];const clean=t=>t.replace(/[\u200b-\u200f\ufeff]/g,'').replace(/\s+/g,' ').replace(/(^|\s)[\[(（【](음악|박수|웃음|박수와 환호|music|applause|laughter|음악 재생)[\])）】](?=\s|$)/gi,' ').replace(/♪/g,'').replace(/^(?:>>|-) ?/,'').trim();
   if(v.rows)seg=v.rows.map(([s,t],i)=>({start:s,end:(v.rows[i+1]||[s+3])[0],text:clean(t)}));
   else try{const j=JSON.parse(v.json);seg=(j.events||[]).filter(e=>e.segs&&!e.aAppend).map(e=>({start:e.tStartMs/1000,end:(e.tStartMs+(e.dDurationMs||0))/1000,text:clean(e.segs.map(x=>x.utf8||'').join(''))}))}
   catch(e){const x=new DOMParser().parseFromString(v.json,'text/xml');seg=[...x.querySelectorAll('p, text')].map(n=>{const ms=n.hasAttribute('t'),s=n.getAttribute(ms?'t':'start')/(ms?1000:1);return {start:s,end:s+n.getAttribute(ms?'d':'dur')/(ms?1000:1),text:clean(n.textContent)}})}
-  seg=seg.filter((x,i)=>x.text&&(!i||x.text!==seg[i-1].text));if(!seg.length)return '';
+  seg=seg.filter((x,i)=>x.text&&(!i||x.text!==seg[i-1].text));seg.forEach((x,i)=>{const y=seg[i+1];if(y&&y.start>x.start)x.end=Math.min(x.end,y.start)});return seg;
+}
+function ytLines(v,seg){
+  if(!seg.length)return '';
   const l=(v.lang||'').split('-')[0]||(/[가-힣]/.test(seg.map(x=>x.text).join(''))?'ko':''),tight=/^(zh|ja|yue|th)$/.test(l);if(dotted(seg))return lines(seg,l);
   let out='',n=0;seg.forEach((x,i)=>{out+=x.text;n+=x.text.length;const y=seg[i+1],stop=/(요|니다|니까|까|죠|네|다|데|고)$/.test(x.text)&&n>25;if(y&&(y.start-seg[i].end>.7||stop||n>(tight?40:90)||!v.auto&&n>25)){out+='\n';n=0}else if(y)out+=tight?'':' '});return out;
 }
 async function youtube(y,put){
   const id=ytId(y.url);if(!id)throw fail('ytlink');
   let p=5;put({why:'유튜브 자막 읽는 중',pct:p});const t=setInterval(()=>{p+=(95-p)*.04;put({pct:p})},500);
-  let v;try{v=(await call(k=>N.page4(k,'https://www.youtube.com/watch?v='+id+'&hl=ko',DESK,35000,ytLook))).value||{}}finally{clearInterval(t)}
+  const at='https://www.youtube.com/watch?v='+id+'&hl=ko';let v,eyes={};
+  try{
+    if(V<13)v=(await call(k=>N.page4(k,at,DESK,35000,ytLook))).value||{};
+    else{const r=await call(k=>N.film(k,at,DESK,40000,ytFilm),x=>{if(x.got>=0){clearInterval(t);p=Math.max(p,x.got);put({why:`화면 자막 읽는 중 ${x.got}%`,pct:p})}});v=(r.value||{}).cap||{err:'read'};eyes=r}
+  }finally{clearInterval(t)}
   if(v.title)put({title:[v.author,v.title].filter(Boolean).join(' · ')});
-  if(v.err||v.id&&v.id!==id)throw fail({none:'ytnone',LOGIN_REQUIRED:'ytwall',ERROR:'ytgone',UNPLAYABLE:'ytgone',read:'ytread'}[v.err]||'ytread',v.msg);
-  const text=ytLines(v);if(!text)throw fail('ytnone');
-  put({s:'ok',why:'',lang:v.lang,how:v.auto?'유튜브가 자동으로 만든 자막이에요':'영상 올린 사람이 넣은 유튜브 자막이에요',text,chk:[]});
+  if(v.id&&v.id!==id)throw fail('ytread');
+  const why=v.err&&({none:'ytnone',LOGIN_REQUIRED:'ytwall',ERROR:'ytgone',UNPLAYABLE:'ytgone'}[v.err]||'ytread');
+  if(why==='ytwall'||why==='ytgone')throw fail(why,v.msg);
+  const all=why?[]:ytSegs(v),l=(v.lang||'').split('-')[0]||(/[가-힣]/.test(all.map(x=>x.text).join(''))?'ko':'');
+  // 유튜브 자막은 한 번 들은 것이라 믿음이 덜하다. 화면을 읽을 때 그렇게 읽힌 적이 있거나 흐릿하게 읽은 글자만 바로잡는다
+  const o=weave(all,l,eyes,{base:ytLines(v,all),dots:!all.length||l==='ko'||dotted(all),twice:(x,c)=>c.c<70||c.v.some(v=>bare(v[0]).includes(x))});
+  if(!o.text)throw fail(why||'ytnone');
+  if(l==='ko'&&!dotted(all)&&o.how)o.text=o.text.replace(/(니다|[가-힣]요|죠|까)[ ]+(?=\S)/g,'$1\n');
+  const how=v.auto?'유튜브가 자동으로 만든 자막이에요':'유튜브에 등록된 자막이에요. 화면에 보이는 글과 다를 수 있어요';
+  if(o.more){put({s:'ok',why:'',lang:l,how:'화면에 뜬 자막이에요',text:o.more});const z={...y,key:y.key+'v',text:o.text,how};said.splice(said.indexOf(y)+1,0,z);paint(z)}
+  else put({s:'ok',why:'',lang:l,how:o.how||how,text:o.text});
 }
-const SWHY={ytlink:'유튜브 영상 주소가 아니에요',ytnone:'유튜브에 자막이 없는 영상이에요. 영상 파일이 휴대폰에 있으면 "파일에서 추출"로 해 보세요',ytwall:'유튜브가 로그인 없이는 이 영상을 보여 주지 않았어요. 조금 뒤 다시 해 보세요',ytgone:'볼 수 없는 유튜브 영상이에요 (삭제, 비공개, 지역 제한 등)',ytread:'유튜브 자막을 읽지 못했어요. 다시 눌러 보세요',igshare:'이 공유 링크에서 영상 주소를 찾지 못했어요. 인스타그램에서 영상의 "링크 복사"로 받은 주소를 넣어 보세요',igvideo:'인스타그램 페이지는 열렸는데 영상을 찾지 못했어요. 비공개 계정이거나 사진만 있는 글일 수 있어요',insta:'인스타그램이 로그인 없이는 이 영상을 보여 주지 않았어요. 인스타그램 앱에서 영상을 저장한 뒤 "파일에서 추출"로 해 보세요',mute:'이 영상에는 소리가 없어요',none:'말소리를 찾지 못했어요. 음악만 있는 영상일 수 있어요',quota:'오늘 쓸 수 있는 무료 받아쓰기 양을 다 썼어요. 내일 오전 9시 이후에 다시 해 주세요',ai:'받아쓰기 서버가 잠시 응답하지 않아요. 조금 뒤 다시 눌러 주세요'};
+const SWHY={ytlink:'유튜브 영상 주소가 아니에요',ytnone:'자막을 찾지 못한 유튜브 영상이에요. 영상 파일이 휴대폰에 있으면 "파일에서 추출"로 해 보세요',ytwall:'유튜브가 로그인 없이는 이 영상을 보여 주지 않았어요. 조금 뒤 다시 해 보세요',ytgone:'볼 수 없는 유튜브 영상이에요 (삭제, 비공개, 지역 제한 등)',ytread:'유튜브 자막을 읽지 못했어요. 다시 눌러 보세요',igshare:'이 공유 링크에서 영상 주소를 찾지 못했어요. 인스타그램에서 영상의 "링크 복사"로 받은 주소를 넣어 보세요',igvideo:'인스타그램 페이지는 열렸는데 영상을 찾지 못했어요. 비공개 계정이거나 사진만 있는 글일 수 있어요',insta:'인스타그램이 로그인 없이는 이 영상을 보여 주지 않았어요. 인스타그램 앱에서 영상을 저장한 뒤 "파일에서 추출"로 해 보세요',mute:'이 영상에는 소리가 없어요',none:'말소리를 찾지 못했어요. 음악만 있는 영상일 수 있어요',quota:'오늘 쓸 수 있는 무료 받아쓰기 양을 다 썼어요. 내일 오전 9시 이후에 다시 해 주세요',ai:'받아쓰기 서버가 잠시 응답하지 않아요. 조금 뒤 다시 눌러 주세요'};
 async function ask(y,n,q){
   let e='ai';
   for(let k=0;k<3;k++){
@@ -737,6 +766,20 @@ async function ask(y,n,q){
     if(r.status===200&&j.segments)return j;e=j.error==='quota'?'quota':r.error?'net':'ai';if(e==='quota')break;
   }
   throw fail(e);
+}
+/* 화면에서 읽은 글(eyes)과 말을 적은 글(all)을 합친다 -> {text, how, more: 말과 다른 언어의 화면 자막} */
+function weave(all,l,eyes,{base,dots,twice,deaf=''}){
+  const pick=/^(zh|yue|ja)$/.test(l)?['zh','ko']:['ko','zh'],film=(eyes[pick[0]]||eyes[pick[1]]||[]);
+  // 말과 다른 글자의 자막(중국말 영상에 한글 자막 등)은 많이 나온 쪽을 본다
+  const type=t=>/[가-힣]/.test(t)?'ko':/[\u3040-\u30ff]/.test(t)?'ja':/[\u4e00-\u9fff]/.test(t)?'zh':'en',caps=l==='ja'?[]:captions(film),end=film.length?film[film.length-1][0]:0;
+  const m=all.length&&caps.length?mix(all,caps,l,dots,twice):null;
+  if(m&&m.share>=.12)return {text:tidy(m.text),how:m.share>.55?'화면 자막으로 적었어요':'화면 자막이 있는 곳은 자막대로 적었어요'};
+  const main=l==='yue'?'zh':l;
+  for(const k of all.length?['ko','zh']:pick){
+    if(!eyes[k]||l==='ja'&&k==='zh')continue;const o=alone(captions(eyes[k]).filter(c=>all.length?type(c.t)===k:true),end);
+    if(!all.length?o.n>1:k!==main&&o.n>3&&o.on>.35)return all.length?{text:base,how:'',more:o.text}:{text:o.text,how:deaf==='quota'?'오늘의 무료 받아쓰기 양을 다 써서 화면 자막만 적었어요':deaf==='ai'||deaf==='net'?'받아쓰기 서버가 응답하지 않아 화면 자막만 적었어요':'화면 자막만 적었어요'};
+  }
+  return {text:base,how:''};
 }
 async function hear(y){
   const mine=sbatch,put=o=>{Object.assign(y,o);if(mine===sbatch)paint(y)};put({s:'run',why:'영상 찾는 중'});
@@ -766,30 +809,17 @@ async function hear(y){
     }catch(e){if(!e.why||V<12)throw e;deaf=e.why}
     if(mine!==sbatch)return;
     far0=1;if(V>11)put({why:`화면 자막 읽는 중 ${see}%`});const eyes=await eye;if(mine!==sbatch)return;
-    const all=[],ask2=[];
+    const all=[];
     if(!deaf)for(let i=0;i<n;i++){
       const t0=(got.starts||[])[i]/1000||0;for(const x of A[i].segments){x.start+=t0;x.end+=t0}
       const b=bare(B[i].segments.map(x=>x.text).join(' ')),keep=A[i].segments.filter(x=>!(GHOST.test(x.text)&&(x.p<-.3||!b.includes(bare(x.text)))));all.push(...keep);
-      for(const [p,o] of doubt(keep.map(x=>x.text).join(' '),B[i].segments.filter(x=>!GHOST.test(x.text)).map(x=>x.text).join(' ')))ask2.push([p,o]);
-      for(const x of keep)if(GHOST.test(x.text))ask2.push([x.text,'']);
     }
-    const l=(A.find(x=>x&&x.sure>.6)||A.find(x=>x&&x.lang)||{}).lang||'',pick=/^(zh|yue|ja)$/.test(l)?['zh','ko']:['ko','zh'],film=(eyes[pick[0]]||eyes[pick[1]]||[]);
-    // 말과 다른 글자의 자막(중국말 영상에 한글 자막 등)은 많이 나온 쪽을 본다
-    const type=t=>/[가-힣]/.test(t)?'ko':/[\u3040-\u30ff]/.test(t)?'ja':/[\u4e00-\u9fff]/.test(t)?'zh':'en',caps=l==='ja'?[]:captions(film),end=film.length?film[film.length-1][0]:0;
-    let text=all.length?lines(all,l):'',how='',more=null,chk=ask2;
-    const m=all.length&&caps.length?mix(all,caps,l,dotted(all),bare(B.map(b=>b.segments.map(x=>x.text).join(' ')).join(' '))):null;
-    if(m&&m.share>=.12){text=tidy(m.text);how=m.share>.55?'화면 자막으로 적었어요':'화면 자막이 있는 곳은 자막대로 적었어요';chk=[...m.odd,...ask2.filter(([p])=>text.includes(p)&&!m.used.some(c=>bare(c.t).includes(bare(p))))]}
-    else{
-      const say=type(text||'가'),main=l==='ko'||l==='zh'||l==='yue'?(l==='ko'?'ko':'zh'):l;
-      for(const k of all.length?['ko','zh']:pick){
-        if(!eyes[k]||more||how||l==='ja'&&k==='zh')continue;const o=alone(captions(eyes[k]).filter(c=>all.length?type(c.t)===k:true),end);
-        if(!all.length?o.n>1:k!==main&&o.n>3&&o.on>.35){if(all.length)more=o.text;else{text=o.text;how=deaf==='quota'?'오늘의 무료 받아쓰기 양을 다 써서 화면 자막만 적었어요':deaf==='ai'||deaf==='net'?'받아쓰기 서버가 응답하지 않아 화면 자막만 적었어요':'말소리가 없어서 화면 자막만 적었어요'}}
-      }
-    }
+    const l=(A.find(x=>x&&x.sure>.6)||A.find(x=>x&&x.lang)||{}).lang||'';
+    const {text,how,more}=weave(all,l,eyes,{base:all.length?lines(all,l):'',dots:dotted(all),twice:bare(B.map(b=>b.segments.map(x=>x.text).join(' ')).join(' ')),deaf});
     if(!text)throw fail(deaf||'none');
-    const base={s:'ok',why:'',lang:l};chk=chk.filter(([p],i,z)=>p&&p.length<60&&z.findIndex(q=>q[0]===p)===i).slice(0,12);
-    if(more){put({...base,how:'화면에 뜬 자막이에요',text:more,chk:[]});const z={...y,key:y.key+'v',text,chk,how:'',s:'ok'};said.splice(said.indexOf(y)+1,0,z);paint(z)}
-    else put({...base,how,text,chk});
+    const base={s:'ok',why:'',lang:l};
+    if(more){put({...base,how:'화면에 뜬 자막이에요',text:more});const z={...y,key:y.key+'v',text,how:'',s:'ok'};said.splice(said.indexOf(y)+1,0,z);paint(z)}
+    else put({...base,how,text});
   }catch(e){put({s:'bad',why:SWHY[e.why]||WHY[e.why]||'오류가 났어요: '+String(e.message).slice(0,160)})}
   finally{for(const k of [y.key,y.key+'p']){N.mute(k);if(V>2)N.drop(k)}}
 }

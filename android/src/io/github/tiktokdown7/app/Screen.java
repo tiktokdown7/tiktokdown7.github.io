@@ -29,9 +29,10 @@ final class Screen {
       long done = -1;
       try { done = decode(c, f, u); } catch (IOException | RuntimeException e) { android.util.Log.w("Screen", e); }
       if (done < 0 && !stop) { seen = 0; slow(c, f, u); }
-      JSONObject o = new JSONObject(); if (useKo) o.put("ko", kos); if (useZh) o.put("zh", zhs); return o;
+      return done();
     } finally { ko.close(); zh.close(); }
   }
+  JSONObject done() throws JSONException { JSONObject o = new JSONObject(); if (useKo) o.put("ko", kos); if (useZh) o.put("zh", zhs); ko.close(); zh.close(); return o; }
 
   /** 느린 휴대폰에서도 영상 길이의 한 배 반(적어도 1분) 안에 끝나도록 간격을 벌린다. 1.5초보다 성기게는 하지 않는다 */
   long pace(long us, long all, long gap) {

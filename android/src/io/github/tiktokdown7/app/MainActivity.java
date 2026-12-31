@@ -102,7 +102,7 @@ public class MainActivity extends Activity {
   }
 
   public class Bridge {
-    @JavascriptInterface public int version() { return 12; }
+    @JavascriptInterface public int version() { return 13; }
     /** 받는 동안 true. 다른 앱을 쓰거나 화면을 꺼도 계속 받게 한다. */
     @JavascriptInterface public void work(boolean on, int done, int total) { work2(on, total > 0 ? done * 100 / total : -1, total + "개 중 " + done + "개 저장됨"); }
     /** percent: 전체 용량 가운데 받은 비율(모르면 -1), text: 알림에 적을 말 */
@@ -131,6 +131,7 @@ public class MainActivity extends Activity {
     @JavascriptInterface public void page3(String id, String url, boolean desktop, int ms, String need, boolean play) { runOnUiThread(() -> readPage(id, url, desktop, ms, need, play)); }
     /** 페이지를 열어 두고 js(마지막인지) 가 null 이 아닌 값을 줄 때까지 0.5초마다 물어본다. */
     @JavascriptInterface public void page4(String id, String url, String ua, int ms, String js) { runOnUiThread(() -> watchPage(id, url, ua, ms, js)); }
+    @JavascriptInterface public void film(String id, String url, String ua, int ms, String js) { runOnUiThread(() -> filmPage(id, url, ua, ms, js)); }
     @JavascriptInterface public void download(String id, String groups, String name, String referer) { download2(id, groups, name, referer, "", ""); }
     @JavascriptInterface public void download2(String id, String groups, String name, String referer, String cookie, String ua) { download3(id, id, groups, name, referer, cookie, ua, 4); }
     /** 같은 key 로 다시 부르면 받던 곳부터 잇는다. */
@@ -262,6 +263,39 @@ public class MainActivity extends Activity {
         else web.postDelayed(this, 500);
       });
     } }, 700);
+  }
+
+  /** 페이지의 영상을 소리 없이 틀어 놓고, js 가 건네는 장면({img, at, all})의 글자를 차례로 읽는다. 영상은 내려받지 않는다.
+   *  js(마지막인지, 밀린 장면 수)가 {end:true, ...} 를 주면 그 값에 읽은 글자(ko, zh)를 붙여 돌려준다. ms 동안 아무 소식이 없으면 끝낸다 */
+  void filmPage(String id, String url, String ua, int ms, String js) {
+    final WebView w = new Page(); WebSettings s = w.getSettings();
+    s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setBlockNetworkImage(true); s.setMediaPlaybackRequiresUserGesture(true);   // 소리를 끄기 전에 저절로 재생되지 않게 한다
+    if (!ua.isEmpty()) s.setUserAgentString(ua);
+    s.setUseWideViewPort(true); s.setLoadWithOverviewMode(true); s.setCacheMode(WebSettings.LOAD_NO_CACHE); s.setSupportMultipleWindows(true);
+    final String host = String.valueOf(Uri.parse(url).getHost());
+    w.setWebViewClient(new WebViewClient() { @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !host.equals(r.getUrl().getHost()); } });
+    final ViewGroup box = (ViewGroup) web.getParent(); box.addView(w, 0, new ViewGroup.LayoutParams(1280, 1280)); w.loadUrl(url);
+    final Screen eye = new Screen(); final ExecutorService line = Executors.newSingleThreadExecutor(); final java.util.concurrent.atomic.AtomicInteger busy = new java.util.concurrent.atomic.AtomicInteger();
+    final long[] end = {System.currentTimeMillis() + ms}; final long most = System.currentTimeMillis() + 1_500_000;
+    eye.tell = p -> emit(id, obj("got", p));
+    web.postDelayed(new Runnable() { public void run() {
+      if (isDestroyed()) { eye.stop = true; line.shutdownNow(); return; }
+      final boolean last = System.currentTimeMillis() > Math.min(end[0], most);
+      w.evaluateJavascript("(" + js + ")(" + last + "," + busy.get() + ")", v -> {
+        s.setMediaPlaybackRequiresUserGesture(false);
+        JSONObject o = null; try { if (v != null && v.startsWith("{")) o = new JSONObject(v); } catch (JSONException e) { }
+        final JSONObject r = o; boolean over = last || r != null && r.optBoolean("end");
+        if (r != null) end[0] = System.currentTimeMillis() + ms;
+        if (r != null && r.has("img")) { busy.incrementAndGet(); line.execute(() -> { try {
+          byte[] b = android.util.Base64.decode(r.getString("img"), android.util.Base64.DEFAULT); android.graphics.Bitmap m = android.graphics.BitmapFactory.decodeByteArray(b, 0, b.length);
+          if (m != null) eye.look(m, 0, r.getLong("at") * 1000, r.getLong("all") * 1000);
+        } catch (Throwable e) { android.util.Log.w("Screen", e); } finally { busy.decrementAndGet(); } }); }
+        if (!over) { web.postDelayed(this, 90); return; }
+        box.removeView(w); w.destroy();
+        line.execute(() -> { try { JSONObject d = eye.done(); emit(id, d.put("value", r == null ? new JSONObject() : r).put("done", true)); } catch (Throwable e) { emit(id, obj("error", msg(e))); } });
+        line.shutdown();
+      });
+    } }, 500);
   }
 
   static final int VOICE = -2;
