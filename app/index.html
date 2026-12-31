@@ -67,7 +67,7 @@ dialog.log{width:min(420px,92vw);max-height:82vh;padding:0;overflow:hidden}dialo
       <p class="sub">인스타그램, 유튜브, 틱톡 영상의 자막 추출이 가능합니다.</p>
       <div class="card">
         <textarea id="surl" style="height:96px" aria-label="자막을 뽑을 영상 주소" placeholder="여기에 주소를 붙여 넣으세요"></textarea>
-        <div class="row"><button id="spaste">붙여넣기</button><button id="sclear">비우기</button><button id="spick">내 영상 고르기</button></div>
+        <div class="row"><button id="spaste">붙여넣기</button><button id="sclear">비우기</button><button id="spick">파일에서 추출</button></div>
         <button class="go" id="sgo">자막 추출</button>
       </div>
       <div id="said" aria-live="polite"></div>
@@ -729,7 +729,7 @@ async function youtube(y,put){
   const text=ytLines(v);if(!text)throw fail('ytnone');
   put({s:'ok',why:'',lang:v.lang,how:v.auto?'유튜브가 자동으로 만든 자막이에요':'영상 올린 사람이 넣은 유튜브 자막이에요',text,chk:[]});
 }
-const SWHY={ytlink:'유튜브 영상 주소가 아니에요',ytnone:'유튜브에 자막이 없는 영상이에요. 영상 파일이 휴대폰에 있으면 "내 영상 고르기"로 해 보세요',ytwall:'유튜브가 로그인 없이는 이 영상을 보여 주지 않았어요. 조금 뒤 다시 해 보세요',ytgone:'볼 수 없는 유튜브 영상이에요 (삭제, 비공개, 지역 제한 등)',ytread:'유튜브 자막을 읽지 못했어요. 다시 눌러 보세요',igshare:'이 공유 링크에서 영상 주소를 찾지 못했어요. 인스타그램에서 영상의 "링크 복사"로 받은 주소를 넣어 보세요',igvideo:'인스타그램 페이지는 열렸는데 영상을 찾지 못했어요. 비공개 계정이거나 사진만 있는 글일 수 있어요',insta:'인스타그램이 로그인 없이는 이 영상을 보여 주지 않았어요. 인스타그램 앱에서 영상을 저장한 뒤 "내 영상 고르기"로 해 보세요',mute:'이 영상에는 소리가 없어요',none:'말소리를 찾지 못했어요. 음악만 있는 영상일 수 있어요',quota:'오늘 쓸 수 있는 무료 받아쓰기 양을 다 썼어요. 내일 오전 9시 이후에 다시 해 주세요',ai:'받아쓰기 서버가 잠시 응답하지 않아요. 조금 뒤 다시 눌러 주세요'};
+const SWHY={ytlink:'유튜브 영상 주소가 아니에요',ytnone:'유튜브에 자막이 없는 영상이에요. 영상 파일이 휴대폰에 있으면 "파일에서 추출"로 해 보세요',ytwall:'유튜브가 로그인 없이는 이 영상을 보여 주지 않았어요. 조금 뒤 다시 해 보세요',ytgone:'볼 수 없는 유튜브 영상이에요 (삭제, 비공개, 지역 제한 등)',ytread:'유튜브 자막을 읽지 못했어요. 다시 눌러 보세요',igshare:'이 공유 링크에서 영상 주소를 찾지 못했어요. 인스타그램에서 영상의 "링크 복사"로 받은 주소를 넣어 보세요',igvideo:'인스타그램 페이지는 열렸는데 영상을 찾지 못했어요. 비공개 계정이거나 사진만 있는 글일 수 있어요',insta:'인스타그램이 로그인 없이는 이 영상을 보여 주지 않았어요. 인스타그램 앱에서 영상을 저장한 뒤 "파일에서 추출"로 해 보세요',mute:'이 영상에는 소리가 없어요',none:'말소리를 찾지 못했어요. 음악만 있는 영상일 수 있어요',quota:'오늘 쓸 수 있는 무료 받아쓰기 양을 다 썼어요. 내일 오전 9시 이후에 다시 해 주세요',ai:'받아쓰기 서버가 잠시 응답하지 않아요. 조금 뒤 다시 눌러 주세요'};
 async function ask(y,n,q){
   let e='ai';
   for(let k=0;k<3;k++){
