@@ -52,15 +52,33 @@ with ask(B + 'audio/test.tar.gz') as x:
         if f in tsv and tsv[f] not in ref:
             open(f'/tmp/v{k}.wav', 'wb').write(T.extractfile(m).read()); ref.append(tsv[f]); k += 1
             if k == 6: break
-subprocess.run('ffmpeg -y -v error ' + ' '.join(f'-i /tmp/v{i}.wav' for i in range(k)) + f' -f lavfi -i color=black:s=320x568:r=10 -filter_complex "concat=n={k}:v=0:a=1[a]" -map {k}:v -map "[a]" -shortest -c:v libx264 -preset ultrafast -c:a aac -ar 44100 -ac 2 app/t_voice.mp4', shell=True, check=True)
+# 화면에는 정답 글을 짧게 나눠 자막으로 띄우고, 자막이 아닌 제목과 아이디도 함께 띄운다. 네 번째 문장은 자막 없이 소리만 둔다
+import re, wave
+def clock(t): return f'0:{int(t // 60):02d}:{t % 60:05.2f}'
+ass, now = ['[Script Info]\nPlayResX: 720\nPlayResY: 1280\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BorderStyle, Outline, Alignment, MarginL, MarginR, MarginV\nStyle: S,Noto Sans CJK KR,50,&H00FFFFFF,&H00000000,1,4,2,40,40,300\nStyle: T,Noto Sans CJK KR,70,&H0000FFFF,&H00000000,1,4,8,20,20,120\nStyle: U,Noto Sans CJK KR,28,&H00FFFFFF,&H00000000,1,1,1,20,20,40\n\n[Events]\nFormat: Layer, Start, End, Style, Text'], 0
+for i in range(k):
+    w = wave.open(f'/tmp/v{i}.wav'); d = w.getnframes() / w.getframerate(); parts = ['']
+    for x in re.sub(r'[.,]', '', ref[i]).split():
+        if len(parts[-1]) + len(x) > 13 and parts[-1]: parts.append('')
+        parts[-1] = (parts[-1] + ' ' + x).strip()
+    n, t = sum(map(len, parts)), now
+    for x in parts:
+        e = t + d * len(x) / n
+        if i != 3: ass.append(f'Dialogue: 0,{clock(t)},{clock(e)},S,{x}')
+        t = e
+    now += d
+ass += [f'Dialogue: 0,0:00:00.00,{clock(now)},T,오늘의 상식 모음', f'Dialogue: 0,0:00:00.00,{clock(now)},U,@test_channel']
+open('/tmp/s.ass', 'w').write('\n'.join(ass) + '\n')
+subprocess.run('ffmpeg -y -v error ' + ' '.join(f'-i /tmp/v{i}.wav' for i in range(k)) + f' -f lavfi -i mandelbrot=s=720x1280:r=30 -filter_complex "concat=n={k}:v=0:a=1[a];[{k}:v]ass=/tmp/s.ass[v]" -map "[v]" -map "[a]" -shortest -c:v libx264 -pix_fmt yuv420p -preset ultrafast -crf 26 -c:a aac -ar 44100 -ac 2 app/t_voice.mp4', shell=True, check=True)
 open('/tmp/voice_ref.txt', 'w').write(' '.join(ref))
 edit(J, '    @JavascriptInterface public void mute(', """    @JavascriptInterface public void voiceTest(String id, String key) { pool.execute(() -> { try {
       File f = new File(getCacheDir(), "t_voice.mp4"); try (InputStream in = getAssets().open("t_voice.mp4"); OutputStream o = new FileOutputStream(f)) { in.transferTo(o); }
-      long at = System.currentTimeMillis(); JSONObject r = voice(key, Voice.cut(media(f))); android.util.Log.i("Voice", "parts " + r + " ms " + (System.currentTimeMillis() - at)); emit(id, r);
+      long at = System.currentTimeMillis(); JSONObject r = voice(key, f, null, null); android.util.Log.i("Voice", "parts " + r + " ms " + (System.currentTimeMillis() - at)); emit(id, r);
     } catch (Throwable e) { android.util.Log.w("Voice", e); emit(id, obj("error", msg(e))); } }); }
     @JavascriptInterface public void mute(""")
+edit('app/index.html', 'const eyes=await eye;', "const te=Date.now(),eyes=await eye;console.log('SELFTEST eyes +'+(Date.now()-te)+'ms '+Object.keys(eyes).map(k=>k+':'+(eyes[k].length||0)));for(const k of ['ko','zh'])if(eyes[k])console.log('SELFTEST caps '+k+' '+JSON.stringify(captions(eyes[k]).slice(0,60).map(c=>[Math.round(c.a),Math.round(c.b),Math.round(c.mid),c.h,c.n,c.t])));")
 edit('app/index.html', 'got=await call(id=>N.speech(', "got=y.url.includes('TESTVOICE')?await call(id=>N.voiceTest(id,y.key)):await call(id=>N.speech(")
 edit('app/index.html', "async function insta(url){\n", "async function insta(url){\n  if(url.includes('TESTVOICE'))return {author:'test',groups:[['x']]};\n")
 edit('app/index.html', '/* 진행 */', """setTimeout(async()=>{if(parse().length>5)return;tab(2);await listen([{url:'https://www.instagram.com/reel/TESTVOICE12/'},{url:parse()[0]}]);
-for(const y of said)console.log('SELFTEST said '+JSON.stringify([y.s,y.why,y.lang,y.text,y.chk]));setTimeout(()=>tab(1),12000)},1500);
+for(const y of said)console.log('SELFTEST said '+JSON.stringify([y.s,y.why||y.how,y.lang,y.text,y.chk]));setTimeout(()=>tab(1),12000)},1500);
 /* 진행 */""")

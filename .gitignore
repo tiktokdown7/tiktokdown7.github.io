@@ -1,2 +1,4 @@
 android/build/
 out/
+android/gbuild/
+android/.gradle/

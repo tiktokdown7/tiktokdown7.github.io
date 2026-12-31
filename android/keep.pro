@@ -1,0 +1,3 @@
+-dontobfuscate
+-keep class io.github.tiktokdown7.app.** { *; }
+-keepattributes JavascriptInterface

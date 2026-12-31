@@ -102,7 +102,7 @@ public class MainActivity extends Activity {
   }
 
   public class Bridge {
-    @JavascriptInterface public int version() { return 11; }
+    @JavascriptInterface public int version() { return 12; }
     /** 받는 동안 true. 다른 앱을 쓰거나 화면을 꺼도 계속 받게 한다. */
     @JavascriptInterface public void work(boolean on, int done, int total) { work2(on, total > 0 ? done * 100 / total : -1, total + "개 중 " + done + "개 저장됨"); }
     /** percent: 전체 용량 가운데 받은 비율(모르면 -1), text: 알림에 적을 말 */
@@ -165,7 +165,13 @@ public class MainActivity extends Activity {
         } finally { c.disconnect(); }
       } catch (Throwable e) { emit(id, obj("error", msg(e))); } });
     }
-    @JavascriptInterface public void mute(String key) { voices.remove(key); }
+    /** 화면 글자를 다 읽을 때까지 기다렸다가 돌려준다. 그사이 {got:퍼센트} 를 알린다 */
+    @JavascriptInterface public void screen(String id, String key) {
+      java.util.concurrent.Future<JSONObject> l = looks.get(key); Screen s = screens.get(key); if (l == null || s == null) { emit(id, obj("error", "gone")); return; }
+      s.tell = p -> emit(id, obj("got", p));
+      pool.execute(() -> { try { JSONObject r = l.get(); s.tell = null; emit(id, r.put("done", true)); } catch (Throwable e) { s.tell = null; emit(id, obj("error", msg(e.getCause() != null ? e.getCause() : e))); } });
+    }
+    @JavascriptInterface public void mute(String key) { voices.remove(key); looks.remove(key); Screen s = screens.remove(key); if (s != null) s.stop = true; }
     @JavascriptInterface public void halt(String key) { Getter g = tasks.get(key); if (g != null) { g.stop = true; pool.execute(g::halt); } }
     @JavascriptInterface public void drop(String key) { Getter g = tasks.remove(key); if (g != null) { g.stop = true; pool.execute(() -> { g.halt(); g.file.delete(); }); } }
   }
@@ -261,18 +267,26 @@ public class MainActivity extends Activity {
   static final int VOICE = -2;
   final Map<String, List<byte[]>> voices = new ConcurrentHashMap<>();
   String[] picking;
-  JSONObject voice(String key, List<byte[]> l) { voices.put(key, l); return obj("done", true, "parts", l.size()); }
+  /** 말소리를 꺼내는 동안 화면 글자도 함께 읽기 시작한다. 다 읽으면 gone 파일을 지운다 */
+  JSONObject voice(String key, File f, Uri u, File gone) throws IOException {
+    Screen s = new Screen(); screens.put(key, s);
+    looks.put(key, pool.submit(() -> { try { return s.read(this, f, u); } finally { if (gone != null) gone.delete(); } }));
+    try {
+      android.media.MediaExtractor x = new android.media.MediaExtractor(); try { if (f != null) x.setDataSource(f.getPath()); else x.setDataSource(this, u, null); } catch (IOException e) { x.release(); throw e; }
+      Voice v = new Voice(); List<byte[]> l = v.cut(x); voices.put(key, l); return obj("done", true, "parts", l.size(), "starts", new JSONArray(v.starts));
+    } catch (IOException | RuntimeException e) { s.stop = true; try { looks.remove(key).get(40, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception x) { } throw e; }
+  }
+  final Map<String, Screen> screens = new ConcurrentHashMap<>();
+  final Map<String, java.util.concurrent.Future<JSONObject>> looks = new ConcurrentHashMap<>();
   @Override protected void onActivityResult(int code, int result, Intent i) {
     super.onActivityResult(code, result, i); final String[] p = picking; if (code != 7 || p == null) return; picking = null;
     final Uri u = i == null ? null : i.getData(); if (result != RESULT_OK || u == null) { emit(p[0], obj("stopped", true)); return; }
     pool.execute(() -> { try {
       String name = ""; try (android.database.Cursor c = getContentResolver().query(u, new String[]{MediaStore.MediaColumns.DISPLAY_NAME}, null, null, null)) { if (c != null && c.moveToFirst()) name = String.valueOf(c.getString(0)); } catch (RuntimeException e) { }
       emit(p[0], obj("name", name, "got", 0, "total", 0));
-      android.media.MediaExtractor x = new android.media.MediaExtractor(); try { x.setDataSource(this, u, null); } catch (IOException e) { x.release(); throw e; }
-      emit(p[0], voice(p[1], Voice.cut(x)).put("name", name));
+      emit(p[0], voice(p[1], null, u, null).put("name", name));
     } catch (Throwable e) { emit(p[0], obj("error", msg(e))); } });
   }
-  static android.media.MediaExtractor media(File f) throws IOException { android.media.MediaExtractor x = new android.media.MediaExtractor(); try { x.setDataSource(f.getPath()); return x; } catch (IOException e) { x.release(); throw e; } }
 
   JSONObject save(String id, String key, Getter t, JSONArray groups, String name, String referer, String cookie, String ua, int lines, int shrink) throws Exception {
     String err = "no url";
@@ -287,8 +301,8 @@ public class MainActivity extends Activity {
           if (!cookie.isEmpty() && new URL(u).getHost().endsWith(".tiktok.com")) { c.setRequestProperty("Cookie", cookie); if (!ua.isEmpty()) c.setRequestProperty("User-Agent", ua); }
           return c;
         }, (n, total) -> { if (total > 0) emit(id, obj("got", n, "total", total)); });
-        JSONObject r = (shrink == VOICE ? voice(key, Voice.cut(media(t.file))) : t.group == shrink ? small(id, t, name) : publish(t.file, name)).put("via", t.via()).put("group", t.group).put("raw", t.file.length());
-        tasks.remove(key, t); t.file.delete(); return r;
+        JSONObject r = (shrink == VOICE ? voice(key, t.file, null, t.file) : t.group == shrink ? small(id, t, name) : publish(t.file, name)).put("via", t.via()).put("group", t.group).put("raw", t.file.length());
+        tasks.remove(key, t); if (shrink != VOICE) t.file.delete(); return r;
       } catch (Exception e) {
         if (t.stop) return obj("stopped", true);
         err = msg(e); t.forget();

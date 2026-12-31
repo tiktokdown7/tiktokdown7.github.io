@@ -1,0 +1,21 @@
+plugins { id 'com.android.application' version '8.9.1' }
+layout.buildDirectory = file('gbuild')
+android {
+  namespace 'io.github.tiktokdown7.app'
+  compileSdk 35
+  defaultConfig {
+    applicationId 'io.github.tiktokdown7.app'; minSdk 29; targetSdk 34
+    versionCode((findProperty('code') ?: '1') as int); versionName((findProperty('name_') ?: '1') as String)
+    ndk { abiFilters((findProperty('abi') ?: 'arm64-v8a') as String) }
+  }
+  sourceSets { main { manifest.srcFile 'AndroidManifest.xml'; java.srcDirs = ['src']; res.srcDirs = ['res']; assets.srcDirs = ['build/assets'] } }
+  compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11 }
+  buildTypes { release { minifyEnabled true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'keep.pro' } }
+  packagingOptions { jniLibs { useLegacyPackaging true } }
+  lint { checkReleaseBuilds false }
+}
+// 화면 글자를 휴대폰 안에서 읽는 구글 ML Kit (한국어, 중국어. 둘 다 영어도 읽는다)
+dependencies {
+  implementation 'com.google.mlkit:text-recognition-korean:16.0.1'
+  implementation 'com.google.mlkit:text-recognition-chinese:16.0.1'
+}

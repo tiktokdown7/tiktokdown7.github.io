@@ -9,14 +9,14 @@ import java.util.*;
 final class Voice {
   static final int RATE = 16000, HOP = 320, MAX = 900;   // 0.02초 단위로 크기를 잰다. 15분까지만 받는다
   final ArrayList<short[]> blocks = new ArrayList<>(); short[] now = new short[RATE]; int at, total;
-  float peak;
+  float peak; List<Integer> starts = new ArrayList<>();   // 조각마다 시작 시각(밀리초)
 
   private void put(float v) { if (at == now.length) { blocks.add(now); now = new short[RATE]; at = 0; } now[at++] = (short) Math.max(-32768, Math.min(32767, Math.round(v * 32767))); total++; peak = Math.max(peak, Math.abs(v)); }
   short get(int i) { int b = i / RATE; return b < blocks.size() ? blocks.get(b)[i % RATE] : now[i % RATE]; }
 
   /** x 는 여기서 닫는다. 소리가 없는 영상이면 빈 목록 */
-  static List<byte[]> cut(MediaExtractor x) throws IOException {
-    Voice v = new Voice();
+  List<byte[]> cut(MediaExtractor x) throws IOException {
+    Voice v = this;
     try { if (!v.decode(x)) return new ArrayList<>(); } finally { x.release(); }
     return v.parts();
   }
@@ -58,16 +58,19 @@ final class Voice {
 
   /** 높은 소리를 걸러 내면서 16kHz 로 바꾼다 */
   final class Rate {
-    final double step, cut; final int half; float[] keep = new float[0]; double pos;
+    final double step, cut; final int half; float[] keep; double pos; final float[][] tap = new float[256][];   // 거르는 값은 한 번만 셈해 둔다
     Rate(int hz) { step = hz / (double) RATE; cut = Math.min(1, 1 / step) * .95; half = (int) Math.ceil(12 / cut); keep = new float[half]; pos = half; }
+    float[] taps(double at) {
+      float[] k = new float[half * 2]; double w = 0;
+      for (int j = 0; j < k.length; j++) { double d = j - half + 1 - at, t = d * cut; k[j] = (float) ((Math.abs(t) < 1e-9 ? 1 : Math.sin(Math.PI * t) / (Math.PI * t)) * (.5 + .5 * Math.cos(Math.PI * Math.max(-1, Math.min(1, d / half))))); w += k[j]; }
+      for (int j = 0; j < k.length; j++) k[j] /= w; return k;
+    }
     void push(float[] in) {
       float[] a = Arrays.copyOf(keep, keep.length + in.length); System.arraycopy(in, 0, a, keep.length, in.length);
       for (; pos + half < a.length; pos += step) {
-        int m = (int) pos; double s = 0, w = 0;
-        for (int j = Math.max(0, m - half + 1); j <= m + half && j < a.length; j++) {
-          double d = j - pos, t = d * cut, k = (Math.abs(t) < 1e-9 ? 1 : Math.sin(Math.PI * t) / (Math.PI * t)) * (.5 + .5 * Math.cos(Math.PI * Math.max(-1, Math.min(1, d / half)))); s += a[j] * k; w += k;
-        }
-        put((float) (s / w));
+        int m = (int) pos, q = (int) ((pos - m) * 256), b = Math.max(0, m - half + 1), o = b - (m - half + 1), e = Math.min(a.length - 1, m + half) - b; float[] k = tap[q] == null ? tap[q] = taps(q / 256.0) : tap[q]; float s = 0;
+        for (int j = 0; j <= e; j++) s += a[b + j] * k[o + j];
+        put(s);
       }
       int drop = Math.max(0, (int) pos - half); keep = Arrays.copyOfRange(a, drop, a.length); pos -= drop;
     }
@@ -84,7 +87,7 @@ final class Voice {
         double low = Double.MAX_VALUE;
         for (int i = from + 700; i < from + 1390; i++) { double s = 0; for (int j = i - 8; j < i + 8; j++) s += e[j]; if (s < low) { low = s; to = i; } }
       }
-      out.add(wav(from * HOP, to == n ? total : to * HOP, gain)); from = to;
+      starts.add(from * 20); out.add(wav(from * HOP, to == n ? total : to * HOP, gain)); from = to;
     }
     return out;
   }
