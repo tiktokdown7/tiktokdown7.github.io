@@ -78,6 +78,8 @@ os.makedirs('/tmp/yt', exist_ok=True); pen = open('/tmp/s.ass').read().replace('
 subprocess.run('ffmpeg -y -v error -f lavfi -i gradients=s=720x1280:r=30:speed=0.05:c0=0x806040:c1=0x406080:c2=0xa0a090:n=3 -i app/t_voice.mp4 -map 0:v -map 1:a -vf ass=/tmp/p.ass -t 40 -c:a aac -c:v libx264 -pix_fmt yuv420p -preset ultrafast -crf 26 -g 30 -movflags +faststart /tmp/yt/v.mp4', shell=True, check=True)
 edit('app/index.html', "y.key,'https://www.youtube.com/watch?v='", "y.key,'http://localhost:8000/watch?v='")
 edit('app/index.html', "const v=r.value||{};", "const v=r.value||{};console.log('SELFTEST film '+Object.keys(r)+' '+(r.ko||[]).length+' parts='+r.parts+' '+JSON.stringify(v));if(r.ko)console.log('SELFTEST caps yt '+JSON.stringify(captions(r.ko).slice(0,60).map(c=>[Math.round(c.a),Math.round(c.b),c.n,c.t])));")
+edit('app/index.html', "  if(last)return give({end:true,", "  if(v&&(!S.dt||Date.now()-S.dt>900)){S.dt=Date.now();(S.dbg=S.dbg||[]).push([S.dt-S.t0,+v.currentTime.toFixed(1),v.readyState,+v.paused,busy,S.ctx?S.ctx.state[0]+S.ctx.currentTime.toFixed(1):'-',S.len,v.playbackRate].join('/'))}info.dbg=S.dbg;info.ev=S.ev||0;\n  if(last)return give({end:true,")
+edit('app/index.html', "s.onaudioprocess=e=>{", "s.onaudioprocess=e=>{S.ev=(S.ev||0)+1;")
 edit('android/AndroidManifest.xml', 'usesCleartextTraffic="false"', 'usesCleartextTraffic="true"')
 edit(J, '    @JavascriptInterface public void mute(', """    @JavascriptInterface public void voiceTest(String id, String key) { pool.execute(() -> { try {
       File f = new File(getCacheDir(), "t_voice.mp4"); try (InputStream in = getAssets().open("t_voice.mp4"); OutputStream o = new FileOutputStream(f)) { in.transferTo(o); }
@@ -87,6 +89,6 @@ edit(J, '    @JavascriptInterface public void mute(', """    @JavascriptInterfac
 edit('app/index.html', 'const eyes=await eye;', "const te=Date.now(),eyes=await eye;console.log('SELFTEST eyes +'+(Date.now()-te)+'ms '+Object.keys(eyes).map(k=>k+':'+(eyes[k].length||0)));for(const k of ['ko','zh'])if(eyes[k])console.log('SELFTEST caps '+k+' '+JSON.stringify(captions(eyes[k]).slice(0,60).map(c=>[Math.round(c.a),Math.round(c.b),Math.round(c.mid),c.h,c.n,c.t])));")
 edit('app/index.html', 'got=await call(id=>N.speech(', "got=y.url.includes('TESTVOICE')?await call(id=>N.voiceTest(id,y.key)):await call(id=>N.speech(")
 edit('app/index.html', "async function insta(url){\n", "async function insta(url){\n  if(url.includes('TESTVOICE'))return {author:'test',groups:[['x']]};\n")
-edit('app/index.html', '/* 진행 */', """setTimeout(async()=>{if(parse().length!==1)return;tab(2);await listen([{url:'https://youtu.be/TEST_aaaaaa'},{url:'https://www.instagram.com/reel/TESTVOICE12/'},{url:parse()[0]}]);
+edit('app/index.html', '/* 진행 */', """setTimeout(async()=>{if(parse().length!==1)return;tab(2);await listen([{url:'https://youtu.be/TEST_aaaaaa'}]);
 for(const y of said)console.log('SELFTEST said '+JSON.stringify([y.s,y.why||y.how,y.lang,y.text,y.chk]));setTimeout(()=>tab(1),12000)},1500);
 /* 진행 */""")

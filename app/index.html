@@ -572,6 +572,7 @@ function captions(frames){   // 장면마다 읽은 글자 -> 떠 있던 시간�
       out.push({a,b:groups.length>1?a+g.length*step:q.b+step,t:t[0],sure:t[1][1]/g.length,mid:q.mid,h:q.h,c:Math.max(...g.map(r=>r[1])),n:g.length,v:Object.entries(v).map(([t,x])=>[t,x[1]])});
     }
   }
+  out.forEach(q=>{q.step=step});
   return out.filter(q=>!/^@|^(tiktok|抖音|小红书|instagram|kwai|快手)/i.test(q.t)&&!/^(抖音号|小红书号)/.test(q.t)).map(q=>({...q,still:q.b-q.a>Math.max(9000,last*.4)}));
 }
 // 두 글자가 비슷하게 들리나. 비슷하면 받아쓰기가 틀린 것이고, 전혀 다르면 화면 글자를 잘못 읽은 것이다
@@ -655,8 +656,8 @@ function mix(segs,caps,lang,dots,twice){
       if(c.length){const t=c.map(x=>x.t).join(tight?'':' ');if(n&&size(t)*2.2>=n||!n&&size(t)>2){c.forEach(x=>used.add(x));if(n)odd.push([t,raw.trim()]);const mark=/^[.?!,。？！，]*\s*/.exec(raw)[0];return (l?mark:'')+(/\s$/.test(mark)||!l?'':' ')+t+(n&&(/[.?!。？！]\s*$/.exec(raw)||[''])[0]||'')+' '}}
     }
     if(!n)return raw;
-    // 자막이 끊기지 않고 이어지는 동안에는 소리로 들은 말을 끼워 넣지 않는다
-    if(l&&r&&r.a-l.b<500)return raw.replace(/[\p{L}\p{N}]/gu,'').replace(/\s+/g,' ').replace(/^ (?=[.?!,])/,'')||' ';
+    // 자막이 끊기지 않고 이어지는 동안에는 소리로 들은 말을 끼워 넣지 않는다. 장면을 성기게 봤으면 놓친 자막일 수 있어 소리를 남긴다
+    if(l&&r&&r.a-l.b<500&&l.step<700)return raw.replace(/[\p{L}\p{N}]/gu,'').replace(/\s+/g,' ').replace(/^ (?=[.?!,])/,'')||' ';
     if(full&&n<=2&&/^\S|\S$/.test(raw)){const ends=/^[^\s.,?!。，？！]/.test(raw),starts=/[^\s.,?!。，？！]$/.test(raw);if(ends||starts)return raw.replace(/[\p{L}\p{N}]/gu,'')||' '}
     return raw;
   };
@@ -702,19 +703,20 @@ const ytFilm=String((last,busy)=>{
     // 소리를 스피커 대신 여기로 돌린다. 두 배 빠르게 나오는 소리를 두 배 촘촘히 적으면 원래 빠르기의 16kHz 소리가 된다
     S.ear=1;v.pause();try{
       const c=S.ctx=new AudioContext({sampleRate:32000}),a=c.createMediaElementSource(v),s=S.node=c.createScriptProcessor(2048,1,1);a.connect(s);s.connect(c.destination);
-      s.onaudioprocess=e=>{const on=S.rec&&!v.paused;if(on||S.was){if(S.head==null)S.head=Math.max(0,v.currentTime-.13);const f=e.inputBuffer.getChannelData(0),b=new Int16Array(f.length);for(let i=0;i<f.length;i++)b[i]=Math.max(-1,Math.min(1,f[i]))*32767;S.pcm.push(b);S.len+=b.length}S.was=on};
+      s.onaudioprocess=e=>{const on=S.rec&&!v.paused;if(on||S.was){if(S.head==null)S.head=Math.max(0,v.currentTime-.13);const f=e.inputBuffer.getChannelData(0),h=v.playbackRate===2?1:2,b=new Int16Array(f.length/h);for(let i=0;i<b.length;i++)b[i]=Math.max(-1,Math.min(1,h===1?f[i]:(f[2*i]+f[2*i+1])/2))*32767;S.pcm.push(b);S.len+=b.length}S.was=on};
       v.muted=false;if(p&&p.unMute)p.unMute();
     }catch(e){S.deaf=String(e).slice(0,120)}
     v.currentTime=0;try{p.setPlaybackQualityRange&&p.setPlaybackQualityRange('hd720','hd1080')}catch(e){}return {wait:1};
   }
   if(S.ctx&&S.ctx.state!=='running'){S.ctx.resume();if(!S.stuck)S.stuck=Date.now();S.why=S.ctx.state}
-  if(v.playbackRate!==2)v.playbackRate=2;if(v.preservesPitch)v.preservesPitch=false;if(!S.deaf&&v.muted)v.muted=false;if(v.volume<1&&!S.deaf)v.volume=1;
+  const rate=S.slow>1?1:2;if(v.playbackRate!==rate)v.playbackRate=rate;if(v.preservesPitch)v.preservesPitch=false;if(!S.deaf&&v.muted)v.muted=false;if(v.volume<1&&!S.deaf)v.volume=1;
   if(v.seeking||S.at<0&&v.currentTime>2)return null;
   S.rec=1;const t=v.currentTime,step=Math.max(.3,all/900);
   if(t>=all-.12||v.ended||t>900){v.pause();S.over=Date.now();return {wait:1}}
   if(busy>2){if(t-S.at>1)v.pause();return give(t-S.at>1?{wait:1}:null)}
   if(v.paused)go();
   if(v.readyState<2||!v.videoWidth||t-S.at<step)return give(null);
+  if(S.at>=0&&t-S.at>1.2)S.slow=(S.slow||0)+1;   // 장면을 자꾸 건너뛸 만큼 느린 휴대폰이면 원래 빠르기로 튼다
   S.at=t;const k=Math.min(1,720/Math.min(v.videoWidth,v.videoHeight)),c=S.c=S.c||document.createElement('canvas'),W=Math.round(v.videoWidth*k),H=Math.round(v.videoHeight*k);if(c.width!==W||c.height!==H){c.width=W;c.height=H}
   const g=c.getContext('2d',{willReadFrequently:true});
   g.filter=S.n++%2?'grayscale(1) brightness(.75) contrast(2.2)':'none';   // 한 장 걸러 배경을 어둡게 해서, 서로 다른 눈으로 읽는다
