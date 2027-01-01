@@ -1,3 +1,3 @@
 on: { push: { branches: [pick] } }
 permissions: { contents: write }
-jobs: { t: { runs-on: ubuntu-latest, steps: [ { uses: actions/checkout@v4 }, { run: "sleep 30; python3 test.py 2>&1 | tee r.txt; git add r.txt; git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm r; git push -qf origin HEAD:pick-out" } ] } }
+jobs: { t: { runs-on: ubuntu-latest, steps: [ { uses: actions/checkout@v4 }, { run: "sleep 35; node e2e.js app.html 2>&1 | tee r.txt; git add r.txt; git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm r; git push -qf origin HEAD:pick-out" } ] } }
