@@ -147,23 +147,23 @@ async function speech(req, env, q) {
   }
 }
 
-// 화면에서 읽은 자막과 소리로 들은 말이 다를 때, 둘 가운데 어느 쪽이 맞는 말인지 번호로만 고른다. 새 글을 지어낼 수 없다. 저장하지 않는다
-//   POST /pick  본문: {heard, lines:[[화면 글, ..., 들은 글], ...]}  -> {pick:[번호, ...]}
-const MODELS = { g: '@cf/google/gemma-4-26b-a4b-it', o: '@cf/openai/gpt-oss-120b', s: '@cf/openai/gpt-oss-20b' };
-async function pick(req, env, q) {
+// 화면 자막을 읽은 후보들 가운데 어느 것이 맞는 글인지 번호로만 고른다. 새 글을 지어낼 수 없다. 저장하지 않는다
+//   POST /pick  본문: {heard: 소리로 들은 전체 글, lines:[[후보, 후보, ...], ...]}  -> {pick:[번호 또는 -1, ...]}
+async function pick(req, env) {
   if (req.method !== 'POST') return Response.json({ error: 'method' }, { status: 405 });
   const text = await req.text(); if (text.length > 60000) return Response.json({ error: 'big' }, { status: 413 });
   const { heard = '', lines } = JSON.parse(text);
   if (!Array.isArray(lines) || !lines.length || lines.length > 60 || lines.some(l => !Array.isArray(l) || l.length < 2 || l.length > 8 || l.some(t => typeof t !== 'string' || t.length > 120))) return Response.json({ error: 'lines' }, { status: 400 });
-  const system = `You decide what a burned-in video subtitle really says. For each line you get candidates for the same moment. "S" candidates were read from the screen by OCR: wording is the real subtitle, but letters can be misread as similar-looking ones (Korean 가 as 7 or 1아, ㄲ as ㄱ, 워 as 위, 도 as 로). The "H" candidate was heard by speech recognition: it can contain similar-sounding wrong words or spelling.
-Pick the candidate that the subtitle most likely shows. Rules: prefer an S candidate whenever it is a real, meaningful expression that fits the context, even if it is colloquial or nonstandard (없더라구요, 슥). Pick H only when every S candidate contains a misspelled or meaningless word, or a word that makes no sense in the context, which H has right. Among S candidates pick the one that makes sense in the context.
-Answer with only a JSON array of the chosen numbers, one per line, in order.`;
-  const user = 'Speech recognition of the whole video (context): ' + String(heard).slice(0, 6000) + '\n\n' + lines.map((l, i) => `Line ${i + 1}\n` + l.map((t, k) => ` ${k} ${k === l.length - 1 ? 'H' : 'S'}: ${t}`).join('\n')).join('\n');
+  const system = `You proofread OCR of subtitles burned into a video. For each line you get several candidate readings of the same subtitle. They differ only in letters that OCR confuses because they look alike. Choose the candidate that is a correctly spelled, meaningful expression and fits the context. If several are equally good, choose the smallest number. A speech recognition transcript of the whole video is given as context; it may itself contain wrong words, so do not trust it blindly.
+Answer with one line per subtitle in the form "line:candidate" and nothing else, for example:
+1:0
+2:1`;
+  const user = 'Transcript: ' + String(heard).slice(0, 6000) + '\n\n' + lines.map((l, i) => `Line ${i + 1}\n` + l.map((t, k) => ` ${k}) ${t}`).join('\n')).join('\n');
   try {
-    const r = await env.AI.run(MODELS[q.get('m')] || MODELS.o, { messages: [{ role: 'system', content: system }, { role: 'user', content: user }], max_tokens: 4000, temperature: 0, reasoning_effort: 'low' });
-    const out = r.response || r.choices?.[0]?.message?.content || '', a = JSON.parse((String(typeof out === 'string' ? out : JSON.stringify(out)).match(/\[[\d,\s]*\](?![\s\S]*\[)/) || ['null'])[0]);
-    if (!Array.isArray(a) || a.length !== lines.length || a.some((n, i) => !(n >= 0 && n < lines[i].length))) return Response.json({ error: 'answer', message: String(out).slice(0, 300) }, { status: 502 });
-    return Response.json({ pick: a, usage: r.usage });
+    const r = await env.AI.run('@cf/openai/gpt-oss-120b', { messages: [{ role: 'system', content: system }, { role: 'user', content: user }], max_tokens: 4000, temperature: 0, reasoning_effort: 'low' });
+    const out = String(r.response || r.choices?.[0]?.message?.content || ''), a = lines.map(() => -1);
+    for (const [, n, k] of out.matchAll(/(\d+)\s*:\s*(\d+)/g)) if (lines[n - 1] && +k < lines[n - 1].length) a[n - 1] = +k;
+    return Response.json({ pick: a });
   } catch (e) {
     const m = String(e.message || e);
     return Response.json({ error: /neuron|quota|limit|4006|3036/i.test(m) ? 'quota' : 'ai', message: m.slice(0, 200) }, { status: 502 });
@@ -180,7 +180,7 @@ export default {
       else if (u.pathname === '/info') res = Response.json(await info(u.searchParams.get('url') || ''));
       else if (u.pathname === '/resolve') res = Response.json(await resolve(u.searchParams.get('url') || ''));
       else if (u.pathname === '/speech') res = await speech(req, env, u.searchParams);
-      else if (u.pathname === '/pick') res = await pick(req, env, u.searchParams);
+      else if (u.pathname === '/pick') res = await pick(req, env);
       else if (u.pathname === '/file') res = await file(u.searchParams.get('u') || '', u.searchParams.get('r') || '');
       else res = new Response('not found', { status: 404 });
     } catch (e) { res = Response.json({ error: 'server', message: e.message }, { status: 502 }); }
