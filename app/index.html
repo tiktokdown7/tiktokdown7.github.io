@@ -676,8 +676,8 @@ function mix(segs,caps,lang,dots,twice){
   return {text:out.replace(/[ \t]{2,}/g,' ').replace(/ ?\n ?/g,'\n'),share};
 }
 function alone(caps,total){   // 말소리 없이 화면 자막만 쓸 때: 같은 자리에서 계속 바뀌는 글을 고른다
-  const l=caps.filter(c=>!c.still&&c.c>=50&&(c.n>1||size(c.t)>3)&&size(c.t)>1);let best=[];
-  for(const p of l){const g=l.filter(c=>Math.abs(c.mid-p.mid)<45&&c.h>p.h*.65&&c.h<p.h*1.5);if(g.reduce((n,c)=>n+size(c.t),0)>best.reduce((n,c)=>n+size(c.t),0))best=g}
+  const l=caps.filter(c=>!c.still&&(c.n>1||size(c.t)>3)&&size(c.t)>1);let best=[];   // 같은 자리에 뜬 글은 흐릿하게 읽혔어도 버리지 않는다
+  for(const p of l){if(p.c<50)continue;const g=l.filter(c=>Math.abs(c.mid-p.mid)<45&&c.h>p.h*.5&&c.h<p.h*2);if(g.reduce((n,c)=>n+size(c.t),0)>best.reduce((n,c)=>n+size(c.t),0))best=g}
   best=best.filter((c,i)=>!i||near(c.t,best[i-1].t)<.8);
   const on=best.reduce((n,c)=>n+c.b-c.a,0)/(total||1);return {text:best.map(c=>c.t).join('\n'),n:best.length,on,used:best};
 }
