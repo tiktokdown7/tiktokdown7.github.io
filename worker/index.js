@@ -147,23 +147,26 @@ async function speech(req, env, q) {
   }
 }
 
-// 화면 자막을 읽은 후보들 가운데 어느 것이 맞는 글인지 번호로만 고른다. 새 글을 지어낼 수 없다. 저장하지 않는다
-//   POST /pick  본문: {heard: 소리로 들은 전체 글, lines:[[후보, 후보, ...], ...]}  -> {pick:[번호 또는 -1, ...]}
-async function pick(req, env) {
+// 화면 자막을 읽은 글에서 모양이 비슷해 잘못 읽은 글자만 바로잡는다. 고친 글을 그대로 믿지 않고, 앱이 글자마다 모양을 견줘 보고 받아들인다. 저장하지 않는다
+//   POST /fix  본문: {all: 자막 전체, lines:[[읽은 글, 다르게 읽은 글, ...], ...]}  -> {fix:[고친 글 또는 "", ...]}
+async function fix(req, env) {
   if (req.method !== 'POST') return Response.json({ error: 'method' }, { status: 405 });
   const text = await req.text(); if (text.length > 60000) return Response.json({ error: 'big' }, { status: 413 });
-  const { heard = '', lines } = JSON.parse(text);
-  if (!Array.isArray(lines) || !lines.length || lines.length > 60 || lines.some(l => !Array.isArray(l) || l.length < 2 || l.length > 8 || l.some(t => typeof t !== 'string' || t.length > 120))) return Response.json({ error: 'lines' }, { status: 400 });
-  const system = `You proofread OCR of subtitles burned into a video. For each line you get several candidate readings of the same subtitle. They differ only in letters that OCR confuses because they look alike. Choose the candidate that is a correctly spelled, meaningful expression and fits the context. If several are equally good, choose the smallest number. A speech recognition transcript of the whole video is given as context; it may itself contain wrong words, so do not trust it blindly.
-Answer with one line per subtitle in the form "line:candidate" and nothing else, for example:
-1:0
-2:1`;
-  const user = 'Transcript: ' + String(heard).slice(0, 6000) + '\n\n' + lines.map((l, i) => `Line ${i + 1}\n` + l.map((t, k) => ` ${k}) ${t}`).join('\n')).join('\n');
+  const { all = '', lines } = JSON.parse(text);
+  if (!Array.isArray(lines) || !lines.length || lines.length > 40 || lines.some(l => !Array.isArray(l) || !l.length || l.length > 5 || l.some(t => typeof t !== 'string' || t.length > 150))) return Response.json({ error: 'lines' }, { status: 400 });
+  const system = `You correct OCR errors in subtitles that were read from a video, mostly Korean shopping and lifestyle shorts. The OCR confuses letters that look alike, for example 아길→아낄, 발래→빨래, 음라갔어요→올라갔어요, 분리뢰어→분리되어, 지위지지→지워지지, 오영로→오염도, 안막→암막, 필요1아→필요가, 나로→나도, 씻을대→씻을 때. Some lines also show other readings of the same subtitle after "|".
+Rules:
+- Fix only a letter that was misread, when the line has a misspelled or meaningless word, or a word that clearly does not fit the context. Otherwise copy the line exactly.
+- Never rephrase, translate, add or remove words. Keep colloquial wording as it is (없더라구요, 된다구요, 슥). Keep punctuation.
+- Correct the spacing between Korean words.
+- A sentence often continues over several lines; use the whole text as context.
+Answer with every requested line as "number: text", nothing else.`;
+  const user = 'Whole text:\n' + String(all).slice(0, 6000) + '\n\nLines to check:\n' + lines.map((l, i) => `${i + 1}: ${l.join(' | ')}`).join('\n');
   try {
     const r = await env.AI.run('@cf/openai/gpt-oss-120b', { messages: [{ role: 'system', content: system }, { role: 'user', content: user }], max_tokens: 4000, temperature: 0, reasoning_effort: 'low' });
-    const out = String(r.response || r.choices?.[0]?.message?.content || ''), a = lines.map(() => -1);
-    for (const [, n, k] of out.matchAll(/(\d+)\s*:\s*(\d+)/g)) if (lines[n - 1] && +k < lines[n - 1].length) a[n - 1] = +k;
-    return Response.json({ pick: a });
+    const out = String(r.response || r.choices?.[0]?.message?.content || ''), a = lines.map(() => '');
+    for (const [, n, t] of out.matchAll(/^\s*(\d+)\s*:\s*(.+?)\s*$/gm)) if (lines[n - 1]) a[n - 1] = t.split(' | ')[0];
+    return Response.json({ fix: a, n: r.usage?.neurons });
   } catch (e) {
     const m = String(e.message || e);
     return Response.json({ error: /neuron|quota|limit|4006|3036/i.test(m) ? 'quota' : 'ai', message: m.slice(0, 200) }, { status: 502 });
@@ -180,7 +183,7 @@ export default {
       else if (u.pathname === '/info') res = Response.json(await info(u.searchParams.get('url') || ''));
       else if (u.pathname === '/resolve') res = Response.json(await resolve(u.searchParams.get('url') || ''));
       else if (u.pathname === '/speech') res = await speech(req, env, u.searchParams);
-      else if (u.pathname === '/pick') res = await pick(req, env);
+      else if (u.pathname === '/fix') res = await fix(req, env);
       else if (u.pathname === '/file') res = await file(u.searchParams.get('u') || '', u.searchParams.get('r') || '');
       else res = new Response('not found', { status: 404 });
     } catch (e) { res = Response.json({ error: 'server', message: e.message }, { status: 502 }); }
