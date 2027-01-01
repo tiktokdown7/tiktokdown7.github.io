@@ -445,7 +445,13 @@ async function one(x){
       if(r&&r.error&&d.fit>=0&&!x.tries){x.d=null;x.pct=0;throw fail('dl',r.error)}
       if((!r||r.error)&&spare.length&&!x.halt){x.logo=true;x.pct=0;r=await get(spare)}
       r=r||{stopped:true};
-      if(r.done)return set(x,{s:'ok',uri:r.uri,why:[r.codec!==undefined?(r.codec?'1080p'+(r.codec==='hevc'?' HEVC':''):r.side&&r.side<=1088?r.side+'p':'원본'):((x.logo?d.low:d.names)||[])[r.group],x.logo?'로고 있음':''].filter(Boolean).map(t=>t+' · ').join('')+mb(r.size||0)+` · ${span((x.ms||0)+Date.now()-t0)} 걸림`+took(x,r)});
+      if(r.done){
+        // 틱톡과 도우인은 받은 파일의 주소에서 해상도를 안다. 아직 모르면 저장을 마친 뒤 알아내서 앞에 붙인다
+        const from=((x.logo?spare:d.groups)||[])[r.group||0]||[],named=r.codec!==undefined?(r.codec?'1080p'+(r.codec==='hevc'?' HEVC':''):r.side&&r.side<=1088?r.side+'p':'원본'):((x.logo?d.low:d.names)||[])[r.group],p=t=>t?t.replace(/^p(\d+)$/,'$1p'):'';
+        const tail=(x.logo?'로고 있음 · ':'')+mb(r.size||0)+` · ${span((x.ms||0)+Date.now()-t0)} 걸림`+took(x,r),size=named||p(DIM.get(from[0])||(r.group?'':x.dim));
+        set(x,{s:'ok',uri:r.uri,why:(size?size+' · ':'')+tail});
+        if(!size&&from[0])peek(from[0]).then(v=>{if(v&&x.s==='ok'&&x.why===tail)set(x,{why:p(v)+' · '+tail})});
+        return}
       if(!r.stopped){x.d=null;x.pct=0;x.logo=false;throw fail('dl',r.error)}
     }
     set(x,{s:x.halt==='all'?'wait':'stop',halt:''});
