@@ -104,6 +104,7 @@ if os.path.exists('android/test/look'):
     open('/tmp/voice_ref.txt', 'w').write('|'.join(T))
     S = 'android/src/io/github/tiktokdown7/app/Screen.java'
     edit(S, 'boolean useKo = true, useZh = true;', 'boolean useKo = true, useZh = false;'); edit(S, '    if (seen < 5) return gap;', '    if (seen >= 0) return gap;')
-    edit(S, '    strip(b, turn, us, w, h);', '    strip(b, turn, us, w, h); android.util.Log.i("Raw", String.valueOf(kos.get(kos.length() - 1)));')
+    edit(S, '    int bw = b.getWidth()', '    android.util.Log.i("Raw", String.valueOf(kos.get(kos.length() - 1))); int bw = b.getWidth()')
+    edit('app/index.html', "  if(ok<all*.6)return null;", "  console.log('SELFTEST film sheets '+ok+'/'+all);for(const r of rows)console.log('SELFTEST film row '+JSON.stringify([Math.round(r.a),Math.round(r.b),r.gap||0,r.t,r.got]));\n  if(ok<all*.6)return null;")
     edit(S, 'if (spent > 300_000) break;', '')
     edit('app/index.html', "await listen([{url:'https://youtu.be/TEST_aaaaaa'}]", "await listen([{url:'https://www.instagram.com/reel/TESTVOICE12/'}]")

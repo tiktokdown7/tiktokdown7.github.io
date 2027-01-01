@@ -64,7 +64,7 @@ final class Screen {
         moved = System.currentTimeMillis();
         if (i.size > 0 && i.presentationTimeUs >= next) {
           Bitmap b; Image g = c.getOutputImage(k); if (g == null) return -1;
-          b = gray(g, seen > 3 && spent / seen > 450 ? 540 : 720); g.close(); c.releaseOutputBuffer(k, false);
+          b = gray(g, 720); g.close(); c.releaseOutputBuffer(k, false);
           look(b, turn, i.presentationTimeUs, all); next = i.presentationTimeUs + pace(i.presentationTimeUs, all, gap) - 20_000; if (spent > 300_000) break; moved = System.currentTimeMillis();
         } else c.releaseOutputBuffer(k, false);
         if ((i.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0 || i.presentationTimeUs > LIMIT) break;
@@ -73,7 +73,7 @@ final class Screen {
     } finally { x.release(); if (c != null) { try { c.stop(); } catch (RuntimeException e) { } c.release(); } }
   }
 
-  /** 밝기만으로 그림을 만든다. 짧은 쪽을 720(느린 휴대폰은 540) 안팎으로 줄여 빠르게 읽는다 */
+  /** 밝기만으로 그림을 만든다. 짧은 쪽을 720 안팎으로 줄여 빠르게 읽는다 */
   static Bitmap gray(Image g, float side) {
     Rect r = g.getCropRect(); Image.Plane p = g.getPlanes()[0]; ByteBuffer b = p.getBuffer(); int row = p.getRowStride(), px = p.getPixelStride(), high = px - 1;   // 10비트 영상은 두 바이트 가운데 윗자리만 쓴다
     float s = Math.max(1, Math.min(r.width(), r.height()) / side); int w = (int) (r.width() / s), h = (int) (r.height() / s), base = b.position();
@@ -103,40 +103,43 @@ final class Screen {
 
   void look(Bitmap b, int turn, long us, long all) throws Exception {
     boolean side = turn % 180 != 0; int w = side ? b.getHeight() : b.getWidth(), h = side ? b.getWidth() : b.getHeight();
+    keep(b, turn, us / 1000);
     InputImage g = InputImage.fromBitmap(b, turn); long from = System.currentTimeMillis();
     com.google.android.gms.tasks.Task<Text> a = useKo ? ko.process(g) : null, d = useZh ? zh.process(g) : null;
     if (a != null) hangul += put(kos, Tasks.await(a, 30, TimeUnit.SECONDS), us, w, h, '\uac00', '\ud7a3');
     if (d != null) han += put(zhs, Tasks.await(d, 30, TimeUnit.SECONDS), us, w, h, '\u4e00', '\u9fff');
-    strip(b, turn, us, w, h); int bw = b.getWidth(), bh = b.getHeight(); b.recycle(); seen++; long ms = System.currentTimeMillis() - from; spent += ms; if (seen <= 3 || seen % 20 == 0) android.util.Log.i("Screen", seen + " at " + us / 1000 + " took " + ms + " all " + spent + " " + bw + "x" + bh + " " + useKo + useZh);
+    int bw = b.getWidth(), bh = b.getHeight(); b.recycle(); seen++; long ms = System.currentTimeMillis() - from; spent += ms; if (seen <= 3 || seen % 20 == 0) android.util.Log.i("Screen", seen + " at " + us / 1000 + " took " + ms + " all " + spent + " " + bw + "x" + bh + " " + useKo + useZh);
     // 한쪽 글자만 나오는 영상이면 다른 쪽은 그만 읽는다
     if (useKo && useZh && seen >= 12 && hangul + han >= 60) { if (han < hangul * .3) useZh = false; else if (hangul < han * .3) useKo = false; }
     if (tell != null && all > 0) tell.at((int) Math.min(99, us * 100 / all));
   }
-  /** 자막이 뜨는 자리를 기억해 두었다가, 장면마다 그 띠만 크게 키워 두 번 더 읽는다. 하나는 그대로, 하나는 흰 글자만 남긴 그림이다.
-      글 뒤에 1, 2 를 붙여 같은 장면에 넣는다. 처음 읽기가 자막을 통째로 놓쳐도 여기서 잡힌다 */
-  final java.util.Map<Integer, java.util.Map<String, Integer>> rows = new java.util.HashMap<>();
-  void strip(Bitmap b, int turn, long us, int w, int h) {
+  /** 본 장면을 잠깐 파일로 둔다. 어느 장면의 어디를 다시 볼지는 화면(index.html)이 정한다 */
+  File dir; final java.util.TreeMap<Long, File> shots = new java.util.TreeMap<>();
+  void keep(Bitmap b, int turn, long ms) {
+    if (dir == null) return;
     try {
-      boolean k = useKo && (!useZh || hangul >= han); JSONArray to = k ? kos : zhs, f = to.getJSONArray(to.length() - 1);
-      for (int i = 1; i < f.length(); i++) { JSONArray l = f.getJSONArray(i); String s = l.getString(5).replaceAll("[^\\p{L}\\p{N}]", ""); if (s.length() > 2 && l.getInt(4) >= 40) rows.computeIfAbsent((l.getInt(1) + l.getInt(3) / 2) / 20, x -> new java.util.HashMap<>()).put(s, l.getInt(3)); }
-      int best = -1; long most = 0;
-      for (Integer r : rows.keySet()) { long n = 0; for (int d = -1; d <= 1; d++) if (rows.containsKey(r + d)) for (String s : rows.get(r + d).keySet()) n += s.length() * (d == 0 ? 2 : 1); if (n > most) { most = n; best = r; } }
-      if (best < 0) return;
-      java.util.List<Integer> hs = new java.util.ArrayList<>(); for (int d = -1; d <= 1; d++) if (rows.containsKey(best + d)) hs.addAll(rows.get(best + d).values()); java.util.Collections.sort(hs);
-      float line = Math.max(12, hs.get(hs.size() / 2) * h / 1000f), mid = (best * 20 + 10) * h / 1000f, top = Math.max(0, mid - line * 1.5f), high = Math.min(h - top, line * 3), z = Math.max(1, Math.min(3, 60 / line)); int W = Math.round(w * z), H = Math.round(high * z), gap = 24;
-      Bitmap o = Bitmap.createBitmap(W, H * 2 + gap, Bitmap.Config.ARGB_8888); Canvas c = new Canvas(o); c.drawColor(Color.WHITE); Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
-      Matrix m = new Matrix(); m.postRotate(turn); if (turn == 90) m.postTranslate(b.getHeight(), 0); else if (turn == 180) m.postTranslate(b.getWidth(), b.getHeight()); else if (turn == 270) m.postTranslate(0, b.getWidth());
-      m.postTranslate(0, -top); m.postScale(z, z);
-      c.save(); c.clipRect(0, 0, W, H); c.drawBitmap(b, m, p); c.restore();
-      float g = -3.2f, t = 255 + 3.2f * 165; float[] gray = {.299f * g, .587f * g, .114f * g, 0, t, .299f * g, .587f * g, .114f * g, 0, t, .299f * g, .587f * g, .114f * g, 0, t, 0, 0, 0, 1, 0};
-      p.setColorFilter(new ColorMatrixColorFilter(gray)); m.postTranslate(0, H + gap); c.save(); c.clipRect(0, H + gap, W, H * 2 + gap); c.drawBitmap(b, m, p); c.restore();
-      Text r = Tasks.await((k ? ko : zh).process(InputImage.fromBitmap(o, 0)), 30, TimeUnit.SECONDS); o.recycle();
-      for (Text.TextBlock q : r.getTextBlocks()) for (Text.Line l : q.getLines()) {
-        Rect a = l.getBoundingBox(); if (a == null || l.getText().trim().isEmpty()) continue; boolean two = a.centerY() > H + gap / 2; float y = (a.top - (two ? H + gap : 0)) / z + top;
-        f.put(new JSONArray().put(Math.round(a.left * 1000f / W)).put(Math.round(y * 1000 / h)).put(Math.round(a.width() * 1000f / W)).put(Math.round(a.height() / z * 1000 / h)).put(Math.round(l.getConfidence() * 100)).put(l.getText()).put(two ? 2 : 1));
-      }
-    } catch (Exception e) { android.util.Log.w("Screen", "strip " + e); }
+      Bitmap o = b; if (turn != 0) { Matrix m = new Matrix(); m.postRotate(turn); o = Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true); }
+      dir.mkdirs(); File f = new File(dir, ms + ".jpg"); try (OutputStream s = new FileOutputStream(f)) { o.compress(Bitmap.CompressFormat.JPEG, 88, s); } if (o != b) o.recycle();
+      synchronized (shots) { shots.put(ms, f); }
+    } catch (IOException | RuntimeException e) { android.util.Log.w("Screen", e); }
   }
+  /** want: [[밀리초, 위, 아래], ...] (위아래는 1000 기준). 그 장면의 그 높이만 잘라 번호를 붙여 한 장에 쌓는다 -> JPEG */
+  byte[] sheet(JSONArray want) throws Exception {
+    final int W = 720, L = 80; java.util.List<Bitmap> l = new java.util.ArrayList<>(); int H = 6;
+    for (int i = 0; i < want.length(); i++) {
+      JSONArray q = want.getJSONArray(i); long at = q.getLong(0); File f; synchronized (shots) { java.util.Map.Entry<Long, File> e = shots.ceilingEntry(at - 1); if (e == null) e = shots.lastEntry(); f = e == null ? null : e.getValue(); }
+      Bitmap b = f == null ? null : BitmapFactory.decodeFile(f.getPath()), o = null;
+      if (b != null) {
+        int y = Math.max(0, Math.min(b.getHeight() - 8, (int) (q.getDouble(1) * b.getHeight() / 1000))), e = Math.max(y + 8, Math.min(b.getHeight(), (int) (q.getDouble(2) * b.getHeight() / 1000)));
+        Bitmap c = Bitmap.createBitmap(b, 0, y, b.getWidth(), e - y); o = Bitmap.createScaledBitmap(c, W, Math.max(8, c.getHeight() * W / c.getWidth()), true); if (c != o && c != b) c.recycle(); if (b != o) b.recycle();
+      }
+      l.add(o); H += Math.max(64, o == null ? 64 : o.getHeight()) + 12;
+    }
+    Bitmap o = Bitmap.createBitmap(W + L, H, Bitmap.Config.ARGB_8888); Canvas c = new Canvas(o); c.drawColor(Color.BLACK); Paint p = new Paint(Paint.ANTI_ALIAS_FLAG); p.setColor(Color.YELLOW); p.setTextSize(50); int y = 6;
+    for (int i = 0; i < l.size(); i++) { Bitmap b = l.get(i); int h = Math.max(64, b == null ? 64 : b.getHeight()); c.drawText(String.valueOf(i + 1), 12, y + h / 2f + 18, p); if (b != null) { c.drawBitmap(b, L, y, null); b.recycle(); } y += h + 12; }
+    ByteArrayOutputStream s = new ByteArrayOutputStream(); o.compress(Bitmap.CompressFormat.JPEG, 88, s); o.recycle(); return s.toByteArray();
+  }
+  void wipe() { synchronized (shots) { for (File f : shots.values()) f.delete(); shots.clear(); } if (dir != null) dir.delete(); }
   static int put(JSONArray to, Text t, long us, int w, int h, char lo, char hi) throws JSONException {
     JSONArray f = new JSONArray().put(us / 1000); int n = 0;
     for (Text.TextBlock k : t.getTextBlocks()) for (Text.Line l : k.getLines()) {

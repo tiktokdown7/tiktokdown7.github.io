@@ -56,6 +56,7 @@ public class MainActivity extends Activity {
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
     File[] old = getCacheDir().listFiles((d, n) -> n.startsWith("video") || n.startsWith("small")); if (old != null) for (File f : old) f.delete();
+    File[] shots = new File(getCacheDir(), "shots").listFiles(); if (shots != null) for (File d : shots) { File[] in = d.listFiles(); if (in != null) for (File f : in) f.delete(); d.delete(); }
     web = new Page();
     web.setBackgroundColor(0xff0d0d10);
     WebSettings s = web.getSettings();
@@ -172,7 +173,11 @@ public class MainActivity extends Activity {
       s.tell = p -> emit(id, obj("got", p));
       pool.execute(() -> { try { JSONObject r = l.get(); s.tell = null; emit(id, r.put("done", true)); } catch (Throwable e) { s.tell = null; emit(id, obj("error", msg(e.getCause() != null ? e.getCause() : e))); } });
     }
-    @JavascriptInterface public void mute(String key) { voices.remove(key); looks.remove(key); Screen s = screens.remove(key); if (s != null) s.stop = true; }
+    @JavascriptInterface public void mute(String key) { voices.remove(key); looks.remove(key); Screen s = screens.remove(key); if (s != null) { s.stop = true; pool.execute(s::wipe); } }
+    /** 봐 둔 장면에서 자막 띠를 잘라 번호를 붙여 한 장에 모은다 -> {image: base64 JPEG} */
+    @JavascriptInterface public void sheet(String id, String key, String want) {
+      Screen s = screens.get(key); pool.execute(() -> { try { if (s == null) throw new IOException("gone"); emit(id, obj("image", android.util.Base64.encodeToString(s.sheet(new JSONArray(want)), android.util.Base64.NO_WRAP), "done", true)); } catch (Throwable e) { emit(id, obj("error", msg(e))); } });
+    }
     @JavascriptInterface public void halt(String key) { Getter g = tasks.get(key); if (g != null) { g.stop = true; pool.execute(g::halt); } }
     @JavascriptInterface public void drop(String key) { Getter g = tasks.remove(key); if (g != null) { g.stop = true; pool.execute(() -> { g.halt(); g.file.delete(); }); } }
   }
@@ -276,7 +281,7 @@ public class MainActivity extends Activity {
     w.setWebViewClient(new WebViewClient() { @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !host.equals(r.getUrl().getHost()); }
       @Override public void onPageStarted(WebView v, String u, android.graphics.Bitmap i) { v.evaluateJavascript("(" + js + ")(false,0)", null); } });
     final ViewGroup box = (ViewGroup) web.getParent(); box.addView(w, 0, new ViewGroup.LayoutParams(1280, 1280)); w.loadUrl(url);
-    final Screen eye = new Screen(); final Voice ear = new Voice(); final ExecutorService line = Executors.newSingleThreadExecutor(); final java.util.concurrent.atomic.AtomicInteger busy = new java.util.concurrent.atomic.AtomicInteger();
+    final Screen eye = new Screen(); eye.dir = shotDir(key); Screen was = screens.put(key, eye); if (was != null) was.wipe(); final Voice ear = new Voice(); final ExecutorService line = Executors.newSingleThreadExecutor(); final java.util.concurrent.atomic.AtomicInteger busy = new java.util.concurrent.atomic.AtomicInteger();
     final long[] end = {System.currentTimeMillis() + ms}; final long most = System.currentTimeMillis() + 1_500_000;
     eye.tell = p -> emit(id, obj("got", p));
     web.postDelayed(new Runnable() { public void run() {
@@ -304,13 +309,14 @@ public class MainActivity extends Activity {
   String[] picking;
   /** 말소리를 꺼내는 동안 화면 글자도 함께 읽기 시작한다. 다 읽으면 gone 파일을 지운다 */
   JSONObject voice(String key, File f, Uri u, File gone) throws IOException {
-    Screen s = new Screen(); screens.put(key, s);
+    Screen s = new Screen(); s.dir = shotDir(key); Screen was = screens.put(key, s); if (was != null) was.wipe();
     looks.put(key, pool.submit(() -> { try { return s.read(this, f, u); } finally { if (gone != null) gone.delete(); } }));
     try {
       android.media.MediaExtractor x = new android.media.MediaExtractor(); try { if (f != null) x.setDataSource(f.getPath()); else x.setDataSource(this, u, null); } catch (IOException e) { x.release(); throw e; }
       Voice v = new Voice(); List<byte[]> l = v.cut(x); voices.put(key, l); return obj("done", true, "parts", l.size(), "starts", new JSONArray(v.starts));
     } catch (IOException | RuntimeException e) { s.stop = true; try { looks.remove(key).get(40, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception x) { } throw e; }
   }
+  File shotDir(String key) { return new File(new File(getCacheDir(), "shots"), key.replaceAll("[^\\w-]", "")); }
   final Map<String, Screen> screens = new ConcurrentHashMap<>();
   final Map<String, java.util.concurrent.Future<JSONObject>> looks = new ConcurrentHashMap<>();
   @Override protected void onActivityResult(int code, int result, Intent i) {

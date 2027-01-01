@@ -153,12 +153,13 @@ async function fix(req, env) {
   if (req.method !== 'POST') return Response.json({ error: 'method' }, { status: 405 });
   const text = await req.text(); if (text.length > 60000) return Response.json({ error: 'big' }, { status: 413 });
   const { all = '', lines } = JSON.parse(text);
-  if (!Array.isArray(lines) || !lines.length || lines.length > 40 || lines.some(l => !Array.isArray(l) || !l.length || l.length > 5 || l.some(t => typeof t !== 'string' || t.length > 150))) return Response.json({ error: 'lines' }, { status: 400 });
-  const system = `You correct OCR errors in subtitles that were read from a video, mostly Korean shopping and lifestyle shorts. The OCR confuses letters that look alike, for example 아길→아낄, 발래→빨래, 음라갔어요→올라갔어요, 분리뢰어→분리되어, 지위지지→지워지지, 오영로→오염도, 안막→암막, 필요1아→필요가, 오빠7가→오빠가, 하7만→하기만, 인계→인게, 나로→나도, 씻을대→씻을 때. Some lines also show other readings of the same subtitle after "|".
+  if (!Array.isArray(lines) || !lines.length || lines.length > 40 || lines.some(l => !Array.isArray(l) || !l.length || l.length > 12 || l.some(t => typeof t !== 'string' || t.length > 150))) return Response.json({ error: 'lines' }, { status: 400 });
+  const system = `You restore subtitles that were burned into a video, mostly Korean shopping and lifestyle shorts. Each line is one subtitle. It was read by a noisy OCR several times; the readings are separated by " | ", the first one is a letter-by-letter vote of the others. The OCR confuses syllables that look alike (거/게/커, 빨/발/딸, 닿/당, 올/음, 되/뢰, 염도/영로, 암/안, 가/7/1아, 도/로, 때/대, 낄/길/킬), and sometimes drops a syllable.
+Work out what the subtitle really says: combine the readings syllable by syllable and choose natural, correctly spelled Korean that fits the neighbouring lines. The result must look like the readings.
 Rules:
-- Fix only a letter that was misread, when the line has a misspelled or meaningless word, or a word that clearly does not fit the context. Otherwise copy the line exactly.
-- Never rephrase, translate, add or remove words. Keep colloquial wording as it is (없더라구요, 된다구요, 슥). Keep punctuation.
-- Correct the spacing between Korean words.
+- Never rephrase or replace a word by a synonym. Do not add words that no reading supports. If a line already makes sense, copy it.
+- Keep colloquial wording that the readings show (없더라구요, 된다구요, 슥) and the punctuation.
+- Use correct spacing between Korean words.
 - A sentence often continues over several lines; use the whole text as context.
 Answer with every requested line as "number: text", nothing else.`;
   const user = 'Whole text:\n' + String(all).slice(0, 6000) + '\n\nLines to check:\n' + lines.map((l, i) => `${i + 1}: ${l.join(' | ')}`).join('\n');
@@ -173,6 +174,27 @@ Answer with every requested line as "number: text", nothing else.`;
   }
 }
 
+// 영상에서 잘라 낸 자막 띠 그림을 읽는다. 저장하지 않는다
+//   POST /read  본문: {image: base64 JPEG, n: 띠 개수}  -> {read:[글 또는 "", ...]}
+async function read(req, env) {
+  if (req.method !== 'POST') return Response.json({ error: 'method' }, { status: 405 });
+  const text = await req.text(); if (text.length > 2e6) return Response.json({ error: 'big' }, { status: 413 });
+  const { image, n } = JSON.parse(text);
+  if (typeof image !== 'string' || !image.startsWith('/9j/') || !(n >= 1 && n <= 12)) return Response.json({ error: 'image' }, { status: 400 });
+  const ask = `The picture shows ${n} numbered strips cut from a video. Each strip contains one burned-in subtitle, mostly Korean (sometimes Chinese or English), usually light letters with a dark outline near the middle of the strip. Transcribe each subtitle exactly as written, letter by letter, with its spacing and punctuation. Ignore small labels on objects in the background, logos and watermarks. Do not correct colloquial wording or spelling. Answer with one line per strip as "number: text" and nothing else. If a strip has no subtitle, or the letters are cut off or blurred beyond reading, write "number: -".`;
+  let last = 'ai', note = '';
+  for (const model of ['@cf/google/gemma-4-26b-a4b-it', '@cf/meta/llama-4-scout-17b-16e-instruct']) {
+    try {
+      const r = await env.AI.run(model, { messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + image } }, { type: 'text', text: ask }] }], max_tokens: 1500, temperature: 0, chat_template_kwargs: { enable_thinking: false } });
+      const out = String(r.response || r.choices?.[0]?.message?.content || ''), a = Array(n).fill('');
+      let hit = 0; for (const [, k, t] of out.matchAll(/^\W*(\d+)\W*[:.]\s*(.*?)\s*$/gm)) if (k >= 1 && k <= n) { hit++; a[k - 1] = /^[-–—]?$/.test(t) ? '' : t.slice(0, 200); }
+      if (hit) return Response.json({ read: a, by: model.split('/').pop() });
+      note = out.slice(0, 200);
+    } catch (e) { note = String(e.message || e).slice(0, 200); if (/neuron|quota|4006|3036/i.test(note)) { last = 'quota'; break; } }
+  }
+  return Response.json({ error: last, message: note }, { status: 502 });
+}
+
 export default {
   async fetch(req, env) {
     const u = new URL(req.url), origin = req.headers.get('Origin') || '';
@@ -184,6 +206,7 @@ export default {
       else if (u.pathname === '/resolve') res = Response.json(await resolve(u.searchParams.get('url') || ''));
       else if (u.pathname === '/speech') res = await speech(req, env, u.searchParams);
       else if (u.pathname === '/fix') res = await fix(req, env);
+      else if (u.pathname === '/read') res = await read(req, env);
       else if (u.pathname === '/file') res = await file(u.searchParams.get('u') || '', u.searchParams.get('r') || '');
       else res = new Response('not found', { status: 404 });
     } catch (e) { res = Response.json({ error: 'server', message: e.message }, { status: 502 }); }
