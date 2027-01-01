@@ -174,16 +174,25 @@ Answer with every requested line as "number: text", nothing else.`;
   }
 }
 
-// 시험용: 자막 띠 그림을 읽는 모델 견주기
-const EYES = { g: '@cf/google/gemma-4-26b-a4b-it', q: '@cf/qwen/qwen3.8-27b', d: '@cf/deepseek-ai/deepseek-v4.1-flash-1214', m: '@cf/mistralai/mistral-small-3.1-24b-instruct', l: '@cf/meta/llama-4-scout-17b-16e-instruct' };
-async function look(req, env, q) {
-  const text = await req.text(); if (req.method !== 'POST' || text.length > 2e6) return Response.json({ error: 'big' }, { status: 413 });
+// 영상에서 잘라 낸 자막 띠 그림을 읽는다. 저장하지 않는다
+//   POST /read  본문: {image: base64 JPEG, n: 띠 개수}  -> {read:[글 또는 "", ...]}
+async function read(req, env) {
+  if (req.method !== 'POST') return Response.json({ error: 'method' }, { status: 405 });
+  const text = await req.text(); if (text.length > 2e6) return Response.json({ error: 'big' }, { status: 413 });
   const { image, n } = JSON.parse(text);
-  const ask = `The picture shows ${n} numbered strips cut from a video. Each strip contains one burned-in Korean (or Chinese, English) subtitle: white letters with a dark outline in the middle of the strip. Transcribe each subtitle exactly as written, letter by letter, with its spacing and punctuation. Ignore small labels on objects in the background. Do not correct colloquial wording. Answer with one line per strip as "number: text" and nothing else. If a strip has no subtitle write "number: -".`;
-  try {
-    const r = await env.AI.run(EYES[q.get('m')] || EYES.g, { messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + image } }, { type: 'text', text: ask }] }], max_tokens: 1500, temperature: 0, chat_template_kwargs: { enable_thinking: false, thinking: false } });
-    return Response.json({ out: r.response || r.choices?.[0]?.message?.content || '', raw: r.choices?.[0]?.finish_reason, usage: r.usage });
-  } catch (e) { return Response.json({ error: 'ai', message: String(e.message || e).slice(0, 300) }, { status: 502 }); }
+  if (typeof image !== 'string' || !image.startsWith('/9j/') || !(n >= 1 && n <= 12)) return Response.json({ error: 'image' }, { status: 400 });
+  const ask = `The picture shows ${n} numbered strips cut from a video. Each strip contains one burned-in subtitle, mostly Korean (sometimes Chinese or English), usually light letters with a dark outline near the middle of the strip. Transcribe each subtitle exactly as written, letter by letter, with its spacing and punctuation. Ignore small labels on objects in the background, logos and watermarks. Do not correct colloquial wording or spelling. Answer with one line per strip as "number: text" and nothing else. If a strip has no subtitle, or the letters are cut off or blurred beyond reading, write "number: -".`;
+  let last = 'ai', note = '';
+  for (const model of ['@cf/google/gemma-4-26b-a4b-it', '@cf/meta/llama-4-scout-17b-16e-instruct']) {
+    try {
+      const r = await env.AI.run(model, { messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + image } }, { type: 'text', text: ask }] }], max_tokens: 1500, temperature: 0, chat_template_kwargs: { enable_thinking: false } });
+      const out = String(r.response || r.choices?.[0]?.message?.content || ''), a = Array(n).fill('');
+      let hit = 0; for (const [, k, t] of out.matchAll(/^\W*(\d+)\W*[:.]\s*(.*?)\s*$/gm)) if (k >= 1 && k <= n) { hit++; a[k - 1] = /^[-–—]?$/.test(t) ? '' : t.slice(0, 200); }
+      if (hit) return Response.json({ read: a, by: model.split('/').pop() });
+      note = out.slice(0, 200);
+    } catch (e) { note = String(e.message || e).slice(0, 200); if (/neuron|quota|4006|3036/i.test(note)) { last = 'quota'; break; } }
+  }
+  return Response.json({ error: last, message: note }, { status: 502 });
 }
 
 export default {
@@ -197,7 +206,7 @@ export default {
       else if (u.pathname === '/resolve') res = Response.json(await resolve(u.searchParams.get('url') || ''));
       else if (u.pathname === '/speech') res = await speech(req, env, u.searchParams);
       else if (u.pathname === '/fix') res = await fix(req, env);
-      else if (u.pathname === '/look') res = await look(req, env, u.searchParams);
+      else if (u.pathname === '/read') res = await read(req, env);
       else if (u.pathname === '/file') res = await file(u.searchParams.get('u') || '', u.searchParams.get('r') || '');
       else res = new Response('not found', { status: 404 });
     } catch (e) { res = Response.json({ error: 'server', message: e.message }, { status: 502 }); }
