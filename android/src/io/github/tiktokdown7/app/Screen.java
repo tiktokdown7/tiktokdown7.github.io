@@ -107,10 +107,35 @@ final class Screen {
     com.google.android.gms.tasks.Task<Text> a = useKo ? ko.process(g) : null, d = useZh ? zh.process(g) : null;
     if (a != null) hangul += put(kos, Tasks.await(a, 30, TimeUnit.SECONDS), us, w, h, '\uac00', '\ud7a3');
     if (d != null) han += put(zhs, Tasks.await(d, 30, TimeUnit.SECONDS), us, w, h, '\u4e00', '\u9fff');
-    b.recycle(); seen++; long ms = System.currentTimeMillis() - from; spent += ms; if (seen <= 3 || seen % 20 == 0) android.util.Log.i("Screen", seen + " at " + us / 1000 + " took " + ms + " all " + spent + " " + b.getWidth() + "x" + b.getHeight() + " " + useKo + useZh);
+    strip(b, turn, us, w, h); int bw = b.getWidth(), bh = b.getHeight(); b.recycle(); seen++; long ms = System.currentTimeMillis() - from; spent += ms; if (seen <= 3 || seen % 20 == 0) android.util.Log.i("Screen", seen + " at " + us / 1000 + " took " + ms + " all " + spent + " " + bw + "x" + bh + " " + useKo + useZh);
     // 한쪽 글자만 나오는 영상이면 다른 쪽은 그만 읽는다
     if (useKo && useZh && seen >= 12 && hangul + han >= 60) { if (han < hangul * .3) useZh = false; else if (hangul < han * .3) useKo = false; }
     if (tell != null && all > 0) tell.at((int) Math.min(99, us * 100 / all));
+  }
+  /** 자막이 뜨는 자리를 기억해 두었다가, 장면마다 그 띠만 크게 키워 두 번 더 읽는다. 하나는 그대로, 하나는 흰 글자만 남긴 그림이다.
+      글 뒤에 1, 2 를 붙여 같은 장면에 넣는다. 처음 읽기가 자막을 통째로 놓쳐도 여기서 잡힌다 */
+  final java.util.Map<Integer, java.util.Map<String, Integer>> rows = new java.util.HashMap<>();
+  void strip(Bitmap b, int turn, long us, int w, int h) {
+    try {
+      boolean k = useKo && (!useZh || hangul >= han); JSONArray to = k ? kos : zhs, f = to.getJSONArray(to.length() - 1);
+      for (int i = 1; i < f.length(); i++) { JSONArray l = f.getJSONArray(i); String s = l.getString(5).replaceAll("[^\\p{L}\\p{N}]", ""); if (s.length() > 2 && l.getInt(4) >= 40) rows.computeIfAbsent((l.getInt(1) + l.getInt(3) / 2) / 20, x -> new java.util.HashMap<>()).put(s, l.getInt(3)); }
+      int best = -1; long most = 0;
+      for (Integer r : rows.keySet()) { long n = 0; for (int d = -1; d <= 1; d++) if (rows.containsKey(r + d)) for (String s : rows.get(r + d).keySet()) n += s.length() * (d == 0 ? 2 : 1); if (n > most) { most = n; best = r; } }
+      if (best < 0) return;
+      java.util.List<Integer> hs = new java.util.ArrayList<>(); for (int d = -1; d <= 1; d++) if (rows.containsKey(best + d)) hs.addAll(rows.get(best + d).values()); java.util.Collections.sort(hs);
+      float line = Math.max(12, hs.get(hs.size() / 2) * h / 1000f), mid = (best * 20 + 10) * h / 1000f, top = Math.max(0, mid - line * 1.5f), high = Math.min(h - top, line * 3), z = Math.max(1, Math.min(3, 60 / line)); int W = Math.round(w * z), H = Math.round(high * z), gap = 24;
+      Bitmap o = Bitmap.createBitmap(W, H * 2 + gap, Bitmap.Config.ARGB_8888); Canvas c = new Canvas(o); c.drawColor(Color.WHITE); Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
+      Matrix m = new Matrix(); m.postRotate(turn); if (turn == 90) m.postTranslate(b.getHeight(), 0); else if (turn == 180) m.postTranslate(b.getWidth(), b.getHeight()); else if (turn == 270) m.postTranslate(0, b.getWidth());
+      m.postTranslate(0, -top); m.postScale(z, z);
+      c.save(); c.clipRect(0, 0, W, H); c.drawBitmap(b, m, p); c.restore();
+      float g = -3.2f, t = 255 + 3.2f * 165; float[] gray = {.299f * g, .587f * g, .114f * g, 0, t, .299f * g, .587f * g, .114f * g, 0, t, .299f * g, .587f * g, .114f * g, 0, t, 0, 0, 0, 1, 0};
+      p.setColorFilter(new ColorMatrixColorFilter(gray)); m.postTranslate(0, H + gap); c.save(); c.clipRect(0, H + gap, W, H * 2 + gap); c.drawBitmap(b, m, p); c.restore();
+      Text r = Tasks.await((k ? ko : zh).process(InputImage.fromBitmap(o, 0)), 30, TimeUnit.SECONDS); o.recycle();
+      for (Text.TextBlock q : r.getTextBlocks()) for (Text.Line l : q.getLines()) {
+        Rect a = l.getBoundingBox(); if (a == null || l.getText().trim().isEmpty()) continue; boolean two = a.centerY() > H + gap / 2; float y = (a.top - (two ? H + gap : 0)) / z + top;
+        f.put(new JSONArray().put(Math.round(a.left * 1000f / W)).put(Math.round(y * 1000 / h)).put(Math.round(a.width() * 1000f / W)).put(Math.round(a.height() / z * 1000 / h)).put(Math.round(l.getConfidence() * 100)).put(l.getText()).put(two ? 2 : 1));
+      }
+    } catch (Exception e) { android.util.Log.w("Screen", "strip " + e); }
   }
   static int put(JSONArray to, Text t, long us, int w, int h, char lo, char hi) throws JSONException {
     JSONArray f = new JSONArray().put(us / 1000); int n = 0;

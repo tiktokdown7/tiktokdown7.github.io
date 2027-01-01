@@ -102,7 +102,7 @@ public class MainActivity extends Activity {
   }
 
   public class Bridge {
-    @JavascriptInterface public int version() { return 13; }
+    @JavascriptInterface public int version() { return 14; }
     /** 받는 동안 true. 다른 앱을 쓰거나 화면을 꺼도 계속 받게 한다. */
     @JavascriptInterface public void work(boolean on, int done, int total) { work2(on, total > 0 ? done * 100 / total : -1, total + "개 중 " + done + "개 저장됨"); }
     /** percent: 전체 용량 가운데 받은 비율(모르면 -1), text: 알림에 적을 말 */

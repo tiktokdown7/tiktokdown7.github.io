@@ -92,3 +92,17 @@ edit('app/index.html', "async function insta(url){\n", "async function insta(url
 edit('app/index.html', '/* 진행 */', """setTimeout(async()=>{if(parse().length!==1)return;tab(2);await listen([{url:'https://youtu.be/TEST_aaaaaa'}]);
 for(const y of said)console.log('SELFTEST said '+JSON.stringify([y.s,y.why||y.how,y.lang,y.text,y.chk]));setTimeout(()=>tab(1),12000)},1500);
 /* 진행 */""")
+
+# 자막 읽기만 견줄 때(android/test/look): 밝고 흰 배경 위의 작은 흰 글자 자막. 읽은 그대로를 적어 내보낸다
+if os.path.exists('android/test/look'):
+    T = '매일 입는 속옷이랑 양말|매번 빨래하기 귀찮았는데|이거 하나로|삶의 질이 올라갔어요|위아래 두 개로|분리되어 있어서|따로 세탁할 수 있고|힘들게 손빨래할 필요 없이|소량의 빨래를|세탁할 수 있으니까|너무 편하더라고요|게다가 잘 지워지지|않는 생활오염도|깨끗하게 지워지면서|건조까지 되는데|정보는 나도 남겨주세요|손 씻을 때마다 벽에 닿아서|이걸 끼워보라는 거예요|찬공기를 막아 주니까|난방비도 아낄 수 있고|심지어 암막 기능까지|뚫을 필요가 없으니까|그냥 슥 빼 가면 되는데|전셋집에도 부담 없더라구요'.split('|')
+    a = open('/tmp/s.ass').read().split('[Events]')[0].replace('S,Noto Sans CJK KR,50,&H00FFFFFF,&H00000000,1,4,2,40,40,300', 'S,NanumSquareRound ExtraBold,37,&H00FFFFFF,&H00101010,1,2.5,8,40,40,385') + '[Events]\nFormat: Layer, Start, End, Style, Text\n'
+    a += '\n'.join(f'Dialogue: 0,{clock(i * .8)},{clock(i * .8 + .8)},S,{{\\blur1.2}}{x}' for i, x in enumerate(T)) + '\n'
+    open('/tmp/l.ass', 'w').write(a); n = len(T) * .8
+    subprocess.run(f"fc-match 'NanumSquareRound ExtraBold'; ffmpeg -y -v error -f lavfi -i gradients=s=720x1280:r=30:speed=0.03:c0=0xd8d5c8:c1=0xf4f5fb:c2=0xb9bcc8:n=3 -i app/t_voice.mp4 -map 0:v -map 1:a -t {n} -vf \"drawbox=x='90+40*sin(t)':y=380:w=420:h=560:color=0xeef0fa:t=fill,drawbox=x='150+40*sin(t)':y=440:w=300:h=240:color=0x555a66:t=14,noise=alls=6:allf=t,ass=/tmp/l.ass\" -c:v libx264 -pix_fmt yuv420p -preset veryfast -b:v 1300k -c:a aac /tmp/l.mp4 && cp /tmp/l.mp4 app/t_voice.mp4", shell=True, check=True)
+    open('/tmp/voice_ref.txt', 'w').write('|'.join(T))
+    S = 'android/src/io/github/tiktokdown7/app/Screen.java'
+    edit(S, 'boolean useKo = true, useZh = true;', 'boolean useKo = true, useZh = false;'); edit(S, '    if (seen < 5) return gap;', '    if (seen >= 0) return gap;')
+    edit(S, '    strip(b, turn, us, w, h);', '    strip(b, turn, us, w, h); android.util.Log.i("Raw", String.valueOf(kos.get(kos.length() - 1)));')
+    edit(S, 'if (spent > 300_000) break;', '')
+    edit('app/index.html', "await listen([{url:'https://youtu.be/TEST_aaaaaa'}]", "await listen([{url:'https://www.instagram.com/reel/TESTVOICE12/'}]")
