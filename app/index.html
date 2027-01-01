@@ -795,13 +795,13 @@ async function screenOnly(eyes,key,tell){
     for(let n=0;n<2;n++)try{const q=JSON.parse((await http(RELAY+'/fix',{body:JSON.stringify({all:all.slice(0,6000),lines:part.map(r=>r.map(t=>t.slice(0,150)))})})).body);
       if(q.fix)part.forEach((r,j)=>{const t=String(q.fix[j]||'').trim();if(t&&allow(r,t))out[i+j]=t});if(q.fix||q.error==='quota')break}catch(e){}}}));
   for(let i=out.length;--i>0;)if(l.length===out.length&&l[i].a-l[i-1].b<1200&&(kin(out[i],out[i-1])>=.8||size(out[i])>2&&bare(out[i-1]).includes(bare(out[i])))){const k=l[i].n>l[i-1].n&&size(out[i])>=size(out[i-1])?i-1:i;out.splice(k,1);l.splice(k,1)}
-  return {text:join(out,best.k),lang:best.k};
+  return {text:join(out,best.k),lang:best.k,out:V>13&&lookAgain.out};
 }
 const join=(l,k)=>l.map((t,i)=>t+(i===l.length-1?'':k==='zh'&&!/[가-힣]/.test(t)||/(요|니다|죠|[.?!。？！…])["”’)]?$/.test(t)?'\n':' ')).join('');
 /* 자막이 뜬 때와 자리를 알았으니, 그 띠만 잘라 그림으로 보내 정확히 읽는다. 자막마다 서로 다른 두 장면을 읽어 견준다.
    휴대폰이 아무것도 못 읽은 때도 한 장씩 봐서 빨리 지나간 자막을 찾는다. 읽지 못하면 null */
 async function lookAgain(l,frames,key,tell){
-  const med=x=>x.sort((a,b)=>a-b)[x.length>>1],H=med(l.map(c=>c.h)),top=med(l.map(c=>c.top)),end=med(l.map(c=>c.end)),T=frames.map(f=>f[0]),pad=H*.55,job=[];
+  lookAgain.out=0;const med=x=>x.sort((a,b)=>a-b)[x.length>>1],H=med(l.map(c=>c.h)),top=med(l.map(c=>c.top)),end=med(l.map(c=>c.end)),T=frames.map(f=>f[0]),pad=H*.55,job=[];
   const rows=l.map(c=>({a:c.a,b:c.b,t:c.t,n:c.n,top:c.top,end:c.end,at:T.filter(t=>t>=c.a-1&&t<c.b-1)}));
   for(let i=0;i<T.length;i++)if(!rows.some(r=>!r.gap&&T[i]>=r.a-1&&T[i]<r.b-1)){const p=rows[rows.length-1];if(p&&p.gap&&p.at[p.at.length-1]===T[i-1]&&T[i]-p.a<700){p.at.push(T[i]);p.b=T[i]}else rows.push({gap:1,a:T[i],b:T[i],t:'',n:0,top,end,at:[T[i]]})}
   rows.sort((a,b)=>a.a-b.a);
@@ -812,7 +812,7 @@ async function lookAgain(l,frames,key,tell){
   const run=(list,pad)=>Promise.all([0,1,2].map(async()=>{for(let s;s=list.shift();){
     for(let n=0;n<2;n++)try{
       const g=await call(id=>N.sheet(id,key,JSON.stringify(s.map(([r,at])=>[at,r.top-pad,r.end+pad]))));if(!g.image)break;
-      const q=JSON.parse((await http(RELAY+'/read',{body:JSON.stringify({image:g.image,n:s.length})})).body);if(q.read){s.forEach(([r],i)=>r.got.push((q.read[i]||'').trim()));ok++;break}if(q.error==='quota')break;
+      const q=JSON.parse((await http(RELAY+'/read',{body:JSON.stringify({image:g.image,n:s.length})})).body);if(q.read){s.forEach(([r],i)=>r.got.push((q.read[i]||'').trim()));ok++;break}if(q.error==='quota'){lookAgain.out=1;break}
     }catch(e){}
     tell&&tell(Math.min(1,++done/all))}}));
   await run(sheets,pad);
@@ -874,7 +874,7 @@ async function hear(y){
     // 화면에 자막이 있으면 그것만 쓴다. 소리는 자막이 없을 때만 받아쓴다
     const eyes=got.eyes||(V>11?await call(id=>N.screen(id,shot),v=>put({pct:40+45*v.got/100,why:`화면 자막 읽는 중 ${v.got}%`})):{});if(mine!==sbatch)return;
     put({pct:got.eyes?65:86,why:'자막 확인하는 중'});const scr=await screenOnly(eyes,shot,p=>put({pct:(got.eyes?65:86)+p*(got.eyes?34:13)}));if(mine!==sbatch)return;
-    if(scr)return put({s:'ok',why:'',lang:scr.lang,how:'화면 자막으로 적었어요',text:scr.text});
+    if(scr)return put({s:'ok',why:'',lang:scr.lang,how:scr.out?'오늘 무료 사용량을 다 써서 휴대폰으로만 읽었어요. 틀린 글자가 많을 수 있으니 오전 9시 이후에 다시 해 보세요':'화면 자막으로 적었어요',text:scr.text});
     let done=0;const n=got.parts,from=V>11?(got.eyes?65:86):40,tell=()=>put({pct:from+(99-from)*(n?done/n/2:1),why:n>1?`소리 받아쓰는 중 ${Math.round(done/n/2*100)}%`:'소리 받아쓰는 중'});tell();
     const A=[],B=[];let deaf='';
     try{
