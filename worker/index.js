@@ -154,7 +154,7 @@ async function fix(req, env) {
   const text = await req.text(); if (text.length > 60000) return Response.json({ error: 'big' }, { status: 413 });
   const { all = '', lines } = JSON.parse(text);
   if (!Array.isArray(lines) || !lines.length || lines.length > 40 || lines.some(l => !Array.isArray(l) || !l.length || l.length > 5 || l.some(t => typeof t !== 'string' || t.length > 150))) return Response.json({ error: 'lines' }, { status: 400 });
-  const system = `You correct OCR errors in subtitles that were read from a video, mostly Korean shopping and lifestyle shorts. The OCR confuses letters that look alike, for example 아길→아낄, 발래→빨래, 음라갔어요→올라갔어요, 분리뢰어→분리되어, 지위지지→지워지지, 오영로→오염도, 안막→암막, 필요1아→필요가, 나로→나도, 씻을대→씻을 때. Some lines also show other readings of the same subtitle after "|".
+  const system = `You correct OCR errors in subtitles that were read from a video, mostly Korean shopping and lifestyle shorts. The OCR confuses letters that look alike, for example 아길→아낄, 발래→빨래, 음라갔어요→올라갔어요, 분리뢰어→분리되어, 지위지지→지워지지, 오영로→오염도, 안막→암막, 필요1아→필요가, 오빠7가→오빠가, 하7만→하기만, 인계→인게, 나로→나도, 씻을대→씻을 때. Some lines also show other readings of the same subtitle after "|".
 Rules:
 - Fix only a letter that was misread, when the line has a misspelled or meaningless word, or a word that clearly does not fit the context. Otherwise copy the line exactly.
 - Never rephrase, translate, add or remove words. Keep colloquial wording as it is (없더라구요, 된다구요, 슥). Keep punctuation.
