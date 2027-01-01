@@ -102,7 +102,7 @@ const V=N.version();$('#upd').hidden=V>13;$('#exit').hidden=V<4;
 /* 버전과 업데이트 내역. 같은 날 고친 것은 한 버전으로 묶고, 날짜가 바뀌면 번호를 1 올려 LOG 맨 위에 추가한다.
    날짜는 그 버전을 마지막으로 고친 날(한국 시각) 하나만 적는다. VER 는 설치 파일 번호 -> 그 파일이 나온 버전 */
 const VER={1:'1.1',2:'1.2',3:'1.2',4:'1.2',5:'1.2',6:'1.3',7:'1.3',8:'1.3',9:'1.3',10:'1.3',11:'1.4',12:'1.4',13:'1.4',14:'1.4'},LOG=[
-  ['1.4','1월 1일',['자막 다운 탭 추가: 인스타그램, 유튜브, 틱톡 영상의 말을 글로 적고 복사하기','영상 화면에 뜨는 자막을 먼저 쓰고, 없는 곳은 소리를 듣고 적기','휴대폰에 있는 영상에서도 자막 뽑기','자막을 뽑는 동안 진행 막대 표시','오늘 남은 무료 사용량 표시']],
+  ['1.4','1월 1일',['자막 다운 탭 추가: 인스타그램, 유튜브, 틱톡 영상의 말을 글로 적고 복사하기','영상 화면에 뜨는 자막을 먼저 쓰고, 없는 곳은 소리를 듣고 적기','휴대폰에 있는 영상에서도 자막 뽑기','자막을 뽑는 동안 진행 막대 표시','오늘 남은 무료 사용량 표시','틱톡과 도우인도 받은 영상의 해상도 표시, 틱톡은 1080p가 있으면 1080p로 받기']],
   ['1.3','12월 30일',['다른 앱을 쓰거나 화면을 꺼도 계속 받기','받는 동안 알림창에 전체 용량 기준으로 진행 상황 표시','받는 속도와 남은 시간, 걸린 시간 표시','받는 영상의 화질 표시, 다 받으면 막대가 녹색으로 바뀜','샤오홍슈 고화질은 로고 없는 1080p로 받기, 막혀 있으면 원본을 1080p로 줄여 저장','느린 서버에 걸리면 빠른 서버로 옮겨 받기','버전과 업데이트 내역 보기']],
   ['1.2','12월 29일',['샤오홍슈는 로고 없는 원본부터 받기','틱톡 영상 대신 로고 화면이 저장되던 문제 수정','주소 뒤에 다른 글자가 붙어도 인식','주소 전체 표시, 복사 버튼 추가','앱 화면이 자동으로 최신으로 바뀜','종료 버튼 추가, 마지막에 입력한 주소 기억','일시정지, 이어받기, 영상별 중지','실패하면 자동으로 다시 시도','중복된 주소를 "몇 번과 중복됨"으로 표시']],
   ['1.1','12월 27일',['첫 버전: 틱톡, 도우인, 샤오홍슈 영상을 한 번에 받아 갤러리에 저장']]
@@ -212,6 +212,19 @@ function deep(o,k,n=0){if(!o||typeof o!=='object'||n>7)return null;if(o[k])retur
 let pageLine=Promise.resolve();
 // 페이지는 한 번에 하나만 연다. 여러 개를 함께 열면 느려져서 시간 안에 못 읽는다
 const openPage=(url,desktop,{play=false}={})=>{const r=pageLine.then(()=>call(id=>V>4?N.page3(id,url,!!desktop,play?20000:12000,'__INITIAL_STATE__|playAddr',play):V>2?N.page2(id,url,!!desktop,25000):N.page(id,url)));pageLine=r;return r};
+const NEW=new Set(),side=u=>+((/^p(\d+)/.exec(DIM.get(u)||'')||[])[1]||0);   // NEW: HEVC 로 된 주소
+let shut=0;   // 틱톡이 페이지를 잇달아 안 보여 주면 이번에는 더 묻지 않는다
+/* 받을 파일이 1080p 보다 작으면 틱톡 페이지의 화질 목록에 1080p 가 있는지 본다. 있으면 그것을 먼저 받고, 안 되면 원래 파일(back)을 받는다 */
+async function finer(d){
+  const u=d.groups[0]&&d.groups[0][0];if(!u||!/^\d{15,20}$/.test(d.id||'')||V<3||shut>1)return d;
+  const now=side(u)||+((/^p(\d+)/.exec(await Promise.race([peek(u),sleep(6000)])||'')||[])[1]||0);if(!now||now>=1080)return d;
+  for(const desktop of [true,false])try{
+    const g=await ttPage(`https://www.tiktok.com/@${d.author||'_'}/video/${d.id}`,{id:d.id},true,desktop),big=g.groups.filter(l=>side(l[0])>=1080).sort((a,b)=>side(a[0])-side(b[0]));shut=0;
+    if(!big.length)return d;
+    return {...d,groups:big,names:big.map(l=>side(l[0])+'p'+(NEW.has(l[0])?' HEVC':'')),ref:g.ref,cookie:g.cookie,ua:g.ua,back:d};
+  }catch(e){}
+  shut++;return d;
+}
 async function ttPage(url,want,hd,desktop){
   const p=await openPage(url,desktop);let it=null,code=0,keys='';
   try{const j=JSON.parse(p.body),sc=j.__DEFAULT_SCOPE__||j,k=Object.keys(sc).find(k=>/video[.-]detail/.test(k));code=k&&sc[k].statusCode||0;keys=Object.keys(sc).map(k=>k.replace('webapp.','')).join(',')}catch(e){}
@@ -219,7 +232,7 @@ async function ttPage(url,want,hd,desktop){
   if(it&&String(it.id)!==want.id)it=null;   // 추천 영상 등 다른 영상이면 버린다
   if(it&&it.imagePost)throw fail('photo');
   const v=(it&&it.video)||{},src=a=>a&&(typeof a==='string'?a:a.src);
-  const rates=[...(v.bitrateInfo||[])].sort((a,b)=>(b.Bitrate||0)-(a.Bitrate||0)).map(b=>b.PlayAddr&&dim(secure(b.PlayAddr.UrlList),b.PlayAddr.Width,b.PlayAddr.Height));
+  const rates=[...(v.bitrateInfo||[])].sort((a,b)=>(b.Bitrate||0)-(a.Bitrate||0)).map(b=>{const l=b.PlayAddr&&dim(secure(b.PlayAddr.UrlList),b.PlayAddr.Width,b.PlayAddr.Height);if(l&&/h265|hevc|bytevc1/i.test(b.CodecType||''))for(const u of l)NEW.add(u);return l});
   const one=[[src(v.playAddr)]];
   const groups=(hd?[...rates,...one]:[...one,...rates]).map(secure).filter(g=>g.length).slice(0,6);
   if(!groups.length){
@@ -431,10 +444,11 @@ async function one(x){
   try{
     // 주소는 시간이 지나면 만료되므로 오래 멈췄다면 새로 찾는다
     if(!x.d||Date.now()-x.at>6e5){x.d=await {tt:tiktok,dy:douyin,xhs}[s[1]](x.url,hd,x.tries);x.at=Date.now()}
-    const d=x.d;x.title=(d.author?'@'+d.author+' · ':'')+(d.title||'(제목 없음)');
+    let d=x.d;x.title=(d.author?'@'+d.author+' · ':'')+(d.title||'(제목 없음)');
     const same=d.id&&items.find(y=>y!==x&&y.vid===s[1]+d.id&&y.s!=='dup'&&(y.s!=='bad'));
     if(same)return set(x,{s:'dup',why:`${same.i+1}번과 같은 영상이라 받지 않았어요`});
     x.vid=s[1]+d.id;
+    if(s[1]==='tt'&&hd&&!d.seen&&!x.halt){set(x,{why:'더 높은 화질이 있는지 보는 중'});d=x.d={...await finer(d),seen:1};if(mine!==batch)return;set(x,{why:''})}
     if(!x.halt){
       draw(x);
       const step=v=>{if(v.fit!==undefined){x.fit=v.fit;x.end=x.end||Date.now();x.log=[];x.pct=v.fit;x.why=`1080p로 줄이는 중 ${v.fit}%`;return draw(x)}x.pct=v.got/v.total*100;x.got=v.got;x.total=v.total;const t=Date.now();if(!x.log.length)x.from=[t,v.got];x.log.push([t,v.got]);if(t-(x.drawn||0)>450)show(x)},n=fname(d,x.i,s);
@@ -442,6 +456,7 @@ async function one(x){
       // 로고 없는 파일을 모두 실패했을 때만 로고가 찍힌 파일을 받고, 그렇다고 알려 준다
       const spare=d.marked||[];let r=null;
       if(!x.logo&&d.groups.length)r=await get(d.groups);
+      if(r&&r.error&&d.back&&!x.halt){d=x.d={...d.back,seen:1};x.pct=0;if(V>2)N.drop(x.key);r=await get(d.groups)}
       if(r&&r.error&&d.fit>=0&&!x.tries){x.d=null;x.pct=0;throw fail('dl',r.error)}
       if((!r||r.error)&&spare.length&&!x.halt){x.logo=true;x.pct=0;r=await get(spare)}
       r=r||{stopped:true};
@@ -470,7 +485,7 @@ function pump(){
   if(!paused&&!live().length&&!items.some(x=>x.s==='wait')&&items.some(x=>x.s==='again')){clearTimeout(later);later=setTimeout(()=>{if(paused)return;for(const x of items)if(x.s==='again')set(x,{s:'wait',why:''});pump()},3000)}
   sum();
 }
-$('#start').onclick=()=>{
+$('#start').onclick=()=>{shut=0;
   ta.blur();const l=parse();if(!l.length){toast('틱톡, 도우인, 샤오홍슈 주소를 찾지 못했어요');return}
   if(V>2)for(const x of items)N.drop(x.key);
   batch++;paused=false;ran=since=0;most=-1;told=0;const seen={};
