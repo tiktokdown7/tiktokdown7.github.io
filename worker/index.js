@@ -179,11 +179,11 @@ Answer with every requested line as "number: text", nothing else.`;
 async function read(req, env) {
   if (req.method !== 'POST') return Response.json({ error: 'method' }, { status: 405 });
   const text = await req.text(); if (text.length > 2e6) return Response.json({ error: 'big' }, { status: 413 });
-  const { image, n } = JSON.parse(text);
+  const { image, n, second } = JSON.parse(text);   // second: 헷갈리는 짧은 낱말을 다른 모델로 한 번 더 볼 때
   if (typeof image !== 'string' || !image.startsWith('/9j/') || !(n >= 1 && n <= 12)) return Response.json({ error: 'image' }, { status: 400 });
   const ask = `The picture shows ${n} numbered strips cut from a video. Each strip contains one burned-in subtitle, mostly Korean (sometimes Chinese or English), usually light letters with a dark outline near the middle of the strip. Transcribe each subtitle exactly as written, letter by letter, with its spacing and punctuation. Ignore small labels on objects in the background, logos and watermarks. Do not correct colloquial wording or spelling: 없더라구요 stays 없더라구요. Look closely at the strokes of short words, because these are all different and all common: 슥 (vowel is one flat line with nothing above or below it), 쓱, 속, 쏙 (short stroke above the flat line), 숙, 쑥 (short stroke below the flat line), 쭉, 쪽, 싹, 쫙; likewise 거/게, 되/돼, 고/구, 도/로, 뚫/뜰. Answer with one line per strip as "number: text" and nothing else. If a strip has no subtitle, or the letters are cut off or blurred beyond reading, write "number: -".`;
   let last = 'ai', note = '';
-  for (const model of ['@cf/google/gemma-4-26b-a4b-it', '@cf/meta/llama-4-scout-17b-16e-instruct']) {
+  for (const model of second ? ['@cf/meta/llama-4-scout-17b-16e-instruct'] : ['@cf/google/gemma-4-26b-a4b-it', '@cf/meta/llama-4-scout-17b-16e-instruct']) {
     try {
       const r = await env.AI.run(model, { messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + image } }, { type: 'text', text: ask }] }], max_tokens: 1500, temperature: 0, chat_template_kwargs: { enable_thinking: false } });
       const out = String(r.response || r.choices?.[0]?.message?.content || ''), a = Array(n).fill('');
