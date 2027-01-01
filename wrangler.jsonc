@@ -4,5 +4,7 @@
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
   "ai": { "binding": "AI" },
+  "durable_objects": { "bindings": [{ "name": "METER", "class_name": "Meter" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Meter"] }],
   "observability": { "enabled": true }
 }

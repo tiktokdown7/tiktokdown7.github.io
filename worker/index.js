@@ -1,3 +1,4 @@
+import { DurableObject } from 'cloudflare:workers';
 // 도우인 전용 중계 서버 (Cloudflare Workers)
 //   GET /info?url=<도우인 주소>  -> 영상 정보
 //   GET /file?u=<영상 파일 주소> -> 영상 파일 전달
@@ -138,7 +139,7 @@ async function speech(req, env, q) {
   const opt = { audio, task: 'transcribe', vad_filter: q.get('vad') !== '0', condition_on_previous_text: false, beam_size: 5 };
   if (/^[a-z]{2,3}$/.test(lang)) opt.language = lang;
   try {
-    const r = await env.AI.run('@cf/openai/whisper-large-v3-turbo', opt), i = r.transcription_info || {};
+    const r = await env.AI.run('@cf/openai/whisper-large-v3-turbo', opt); await meter(env, opt.audio.length * .75 / 32000 / 60 * 46.63); const i = r.transcription_info || {};
     const segments = (r.segments || []).map(x => ({ start: x.start, end: x.end, text: (x.text || '').trim(), p: x.avg_logprob, n: x.no_speech_prob, c: x.compression_ratio })).filter(x => x.text);
     return Response.json({ lang: i.language || lang, sure: i.language_probability, segments: segments.length ? segments : r.text ? [{ start: 0, end: 0, text: r.text.trim() }] : [] });
   } catch (e) {
@@ -167,7 +168,7 @@ Answer with every requested line as "number: text", nothing else.`;
     const r = await env.AI.run('@cf/openai/gpt-oss-120b', { messages: [{ role: 'system', content: system }, { role: 'user', content: user }], max_tokens: 4000, temperature: 0, reasoning_effort: 'low' });
     const out = String(r.response || r.choices?.[0]?.message?.content || ''), a = lines.map(() => '');
     for (const [, n, t] of out.matchAll(/^\s*(\d+)\s*:\s*(.+?)\s*$/gm)) if (lines[n - 1]) a[n - 1] = t.split(' | ')[0];
-    return Response.json({ fix: a, n: r.usage?.neurons });
+    await meter(env, r.usage?.neurons ?? 30); return Response.json({ fix: a });
   } catch (e) {
     const m = String(e.message || e);
     return Response.json({ error: /neuron|quota|limit|4006|3036/i.test(m) ? 'quota' : 'ai', message: m.slice(0, 200) }, { status: 502 });
@@ -186,6 +187,7 @@ async function read(req, env) {
   for (const model of ['@cf/google/gemma-4-26b-a4b-it', '@cf/meta/llama-4-scout-17b-16e-instruct']) {
     try {
       const r = await env.AI.run(model, { messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + image } }, { type: 'text', text: ask }] }], max_tokens: 1500, temperature: 0, chat_template_kwargs: { enable_thinking: false } });
+      await meter(env, r.usage?.neurons ?? (model.includes('gemma') ? 6 : 45));
       const out = String(r.response || r.choices?.[0]?.message?.content || ''), a = Array(n).fill('');
       let hit = 0; for (const [, k, t] of out.matchAll(/^\W*(\d+)\W*[:.]\s*(.*?)\s*$/gm)) if (k >= 1 && k <= n) { hit++; a[k - 1] = /^[-–—]?$/.test(t) ? '' : t.slice(0, 200); }
       if (hit) return Response.json({ read: a, by: model.split('/').pop() });
@@ -193,6 +195,20 @@ async function read(req, env) {
     } catch (e) { note = String(e.message || e).slice(0, 200); if (/neuron|quota|4006|3036/i.test(note)) { last = 'quota'; break; } }
   }
   return Response.json({ error: last, message: note }, { status: 502 });
+}
+
+// 오늘 쓴 무료 사용량을 센다. 하루 10,000뉴런, 한국 시각 오전 9시(UTC 0시)에 새로 채워진다. 쓴 양만 적고 내용은 적지 않는다
+const LIMIT = 10000, today = () => new Date().toISOString().slice(0, 10);
+export class Meter extends DurableObject {
+  async get() { const v = await this.ctx.storage.get('day'); return v && v.day === today() ? v : { day: today(), used: 0, out: false }; }
+  async add(n, out) { const v = await this.get(); v.used += n; if (out) v.out = true; await this.ctx.storage.put('day', v); return v; }
+}
+const book = env => env.METER.get(env.METER.idFromName('all'));
+async function meter(env, n, out = false) { try { await book(env).add(n > 0 ? n : 0, out); } catch (e) { console.warn('meter', e.message); } }
+//   GET /usage -> {used, limit, left, reset: 다시 채워지는 시각(밀리초)}
+async function usage(env) {
+  const v = await book(env).get(), used = v.out ? LIMIT : Math.min(LIMIT, Math.round(v.used));
+  return Response.json({ used, limit: LIMIT, left: LIMIT - used, reset: Date.parse(today() + 'T00:00:00Z') + 864e5 });
 }
 
 export default {
@@ -207,8 +223,10 @@ export default {
       else if (u.pathname === '/speech') res = await speech(req, env, u.searchParams);
       else if (u.pathname === '/fix') res = await fix(req, env);
       else if (u.pathname === '/read') res = await read(req, env);
+      else if (u.pathname === '/usage') res = await usage(env);
       else if (u.pathname === '/file') res = await file(u.searchParams.get('u') || '', u.searchParams.get('r') || '');
       else res = new Response('not found', { status: 404 });
+      if (res.status === 502 && ['/speech', '/fix', '/read'].includes(u.pathname) && (await res.clone().json().catch(() => ({}))).error === 'quota') await meter(env, 0, true);
     } catch (e) { res = Response.json({ error: 'server', message: e.message }, { status: 502 }); }
     res = new Response(res.body, res);
     res.headers.set('Access-Control-Allow-Origin', ORIGINS.includes(origin) ? origin : ORIGINS[0]);
