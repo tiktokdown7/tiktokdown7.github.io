@@ -582,6 +582,7 @@ const END=['','ㄱ','ㄱ','ㄱ','ㄴ','ㄴ','ㄴ','ㄷ','ㄹ','ㄱ','ㅁ','ㄹ',
 function alike(a,b){
   const x=a.charCodeAt(0)-44032,y=b.charCodeAt(0)-44032;if(x<0||y<0||x>11171||y>11171)return true;
   const same=(p,q,g)=>p===q||g.some(s=>s.includes(p)&&s.includes(q));
+  if(x%28&&!(y%28)&&(x/28|0)===(y/28|0))return true;   // 받침은 소리에서 빠져 들리기 쉽다 (전셋집, 전세집)
   return same(JO[x/588|0],JO[y/588|0],JA)&&same(JU[(x%588)/28|0],JU[(y%588)/28|0],MO)&&END[x%28]===END[y%28];
 }
 /* 화면에서 읽은 자막 한 줄을 같은 곳의 말소리와 글자마다 맞대어, 잘못 읽은 글자와 빠진 띄어쓰기를 바로잡는다 */
@@ -652,7 +653,7 @@ function mix(segs,caps,lang,dots,twice,chosen){
     // 화면에서 읽은 글이 기준이다. 읽을 때마다 달랐거나 소리와 다르면 후보를 만들어 어느 쪽이 맞는 말인지 나중에 고른다
     const clean=x=>x.replace(/^[「『\[(【|·.,\-~]+(?![^「『\[(【]*[」』\])】])/,'').replace(/[{}|]+|("")+/g,'').trim(),read=l.filter(([x,d])=>!l.some(([z,e])=>e<d&&bare(z).includes(bare(x)))).sort((a,b)=>b[2]-a[2]||a[1]-b[1]).slice(0,3).map(x=>clean(x[0]));
     const opt=[];for(const x of [...read.map(x=>weld(x,raw,tight,()=>false,false)[0]),...read.map(x=>weld(x,raw,tight,()=>true,false,true)[0])])if(x&&!opt.some(o=>bare(o)===bare(x)))opt.push(x);
-    if(opt.length>1){const at=chosen&&chosen.get(g.c);if(at>=0)g.t=opt[at];else asks.push([g.c,opt.slice(0,8)])}
+    if(opt.length===1)g.t=opt[0];else if(opt.length){const at=chosen&&chosen.get(g.c);if(at>=0)g.t=opt[at];else asks.push([g.c,opt.slice(0,8)])}
   }
   const share=got.reduce((n,g)=>n+g.e-g.s,0)/N.length,used=new Set(got.map(g=>g.c)),band=caps.filter(c=>!used.has(c)&&!c.still&&Math.abs(c.mid-mid)<55&&c.h>h*.65&&c.h<h*1.5);
   let out='',at=0,prev=null;
