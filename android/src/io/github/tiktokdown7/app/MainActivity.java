@@ -269,11 +269,12 @@ public class MainActivity extends Activity {
    *  js(마지막인지, 밀린 장면 수)가 {end:true, ...} 를 주면 그 값에 읽은 글자(ko, zh)를 붙여 돌려준다. ms 동안 아무 소식이 없으면 끝낸다 */
   void filmPage(String id, String key, String url, String ua, int ms, String js) {
     final WebView w = new Page(); WebSettings s = w.getSettings();
-    s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setBlockNetworkImage(true); s.setMediaPlaybackRequiresUserGesture(true);   // 소리를 끄기 전에 저절로 재생되지 않게 한다
+    s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setBlockNetworkImage(true); s.setMediaPlaybackRequiresUserGesture(false);   // 소리는 js 가 페이지를 열자마자 끈다
     if (!ua.isEmpty()) s.setUserAgentString(ua);
     s.setUseWideViewPort(true); s.setLoadWithOverviewMode(true); s.setCacheMode(WebSettings.LOAD_NO_CACHE); s.setSupportMultipleWindows(true);
     final String host = String.valueOf(Uri.parse(url).getHost());
-    w.setWebViewClient(new WebViewClient() { @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !host.equals(r.getUrl().getHost()); } });
+    w.setWebViewClient(new WebViewClient() { @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !host.equals(r.getUrl().getHost()); }
+      @Override public void onPageStarted(WebView v, String u, android.graphics.Bitmap i) { v.evaluateJavascript("(" + js + ")(false,0)", null); } });
     final ViewGroup box = (ViewGroup) web.getParent(); box.addView(w, 0, new ViewGroup.LayoutParams(1280, 1280)); w.loadUrl(url);
     final Screen eye = new Screen(); final Voice ear = new Voice(); final ExecutorService line = Executors.newSingleThreadExecutor(); final java.util.concurrent.atomic.AtomicInteger busy = new java.util.concurrent.atomic.AtomicInteger();
     final long[] end = {System.currentTimeMillis() + ms}; final long most = System.currentTimeMillis() + 1_500_000;
@@ -282,7 +283,6 @@ public class MainActivity extends Activity {
       if (isDestroyed()) { eye.stop = true; line.shutdownNow(); return; }
       final boolean last = System.currentTimeMillis() > Math.min(end[0], most);
       w.evaluateJavascript("(" + js + ")(" + last + "," + busy.get() + ")", v -> {
-        s.setMediaPlaybackRequiresUserGesture(false);
         JSONObject o = null; try { if (v != null && v.startsWith("{")) o = new JSONObject(v); } catch (JSONException e) { }
         final JSONObject r = o; boolean over = last || r != null && r.optBoolean("end");
         if (r != null) end[0] = System.currentTimeMillis() + ms;
@@ -296,7 +296,7 @@ public class MainActivity extends Activity {
         line.execute(() -> { try { List<byte[]> l = ear.parts(); voices.put(key, l); JSONObject d = eye.done().put("parts", l.size()).put("starts", new JSONArray(ear.starts)); android.util.Log.i("Voice", "film " + r + " sound " + ear.total / 16 + "ms peak " + ear.peak); emit(id, d.put("value", r == null ? new JSONObject() : r).put("done", true)); } catch (Throwable e) { emit(id, obj("error", msg(e))); } });
         line.shutdown();
       });
-    } }, 500);
+    } }, 60);
   }
 
   static final int VOICE = -2;

@@ -683,6 +683,10 @@ const YT=['유튜브','yt',/^https?:\/\/(?:(?:[\w-]+\.)*youtube\.com\/(?:watch\?
 const ytId=u=>(/(?:[?&]v=|\/(?:shorts|live|embed)\/|youtu\.be\/)([\w-]{11})(?![\w-])/.exec(u)||[])[1];
 const ytFilm=String((last,busy)=>{
   const w=window,S=w.__film=w.__film||{t0:Date.now(),at:-1,n:0,pcm:[],len:0},p=document.getElementById('movie_player'),v=document.querySelector('#movie_player video')||document.querySelector('video');
+  if(!S.hush){   // 소리를 여기로 돌리기 전에는 어떤 영상도 스피커로 소리를 내지 못하게 한다
+    S.hush=1;const off=m=>{if(!S.ear&&m&&!m.muted)m.muted=true},M=HTMLMediaElement.prototype,play=M.play;M.play=function(){off(this);return play.apply(this,arguments)};
+    for(const k of ['play','playing','volumechange'])document.addEventListener(k,e=>off(e.target),true);
+  }
   const give=o=>{   // 모아 둔 소리(16비트)를 함께 건넨다
     if(S.len<16000&&!(o&&o.end)||!S.len)return o;
     const a=new Int16Array(S.len);let i=0;for(const b of S.pcm){a.set(b,i);i+=b.length}S.pcm=[];S.len=0;
@@ -713,8 +717,8 @@ const ytFilm=String((last,busy)=>{
   if(v.seeking||S.at<0&&v.currentTime>2)return null;
   S.rec=1;const t=v.currentTime,step=Math.max(.3,all/900);
   if(t>=all-.12||v.ended||t>900){v.pause();S.over=Date.now();return {wait:1}}
-  if(busy>2){if(t-S.at>1)v.pause();return give(t-S.at>1?{wait:1}:null)}
-  if(v.paused)go();
+  if(busy>2){S.halt=0;if(t-S.at>1)v.pause();return give(t-S.at>1?{wait:1}:null)}
+  if(v.paused){go();S.halt=S.halt||Date.now();if(Date.now()-S.halt>6000&&!S.deaf){S.deaf='play';v.muted=true}}else S.halt=0;   // 소리를 켠 채로는 틀 수 없으면 화면만 읽는다
   if(v.readyState<2||!v.videoWidth||t-S.at<step)return give(null);
   if(S.at>=0&&t-S.at>1.2)S.slow=(S.slow||0)+1;   // 장면을 자꾸 건너뛸 만큼 느린 휴대폰이면 원래 빠르기로 튼다
   S.at=t;const k=Math.min(1,720/Math.min(v.videoWidth,v.videoHeight)),c=S.c=S.c||document.createElement('canvas'),W=Math.round(v.videoWidth*k),H=Math.round(v.videoHeight*k);if(c.width!==W||c.height!==H){c.width=W;c.height=H}
