@@ -604,7 +604,7 @@ function weld(cap,raw,tight,sure,weak){
     if(len>3||!ok(a0-1)||!ok(e)||a0&&to[a0-1]!==j-1||e<n&&to[e]!==j+len||!sure(R.slice(Math.max(0,j-1),j+len+1).map(x=>x[0]).join('')))continue;
     const pair=Array.from({length:len},(_,k)=>[C[a0+k][0],R[j+k][0]]);if((len>1||a0===0||e===n)&&!tight&&!pair.every(([a,b])=>ha.test(a)&&ha.test(b)&&looks(a,b)||/\d/.test(a)&&ha.test(b)&&!count.test(b)))continue;
     pair.forEach(([a,b],k)=>{
-      if(/\d/.test(a)&&/\d/.test(b)||tight&&weak||/\d/.test(a)&&/[가-힣\u4e00-\u9fff]/.test(b)&&!count.test(b)||hard(a,b)||ha.test(a)&&ha.test(b)&&!alike(a,b)||/[olㅣ]/.test(a)&&/[가-힣\u4e00-\u9fff]/.test(b)){ch[C[a0+k][1]]=src[R[j+k][1]];good.add(a0+k)}
+      if(weak&&/\d/.test(a)&&/\d/.test(b)||tight&&weak||/\d/.test(a)&&/[가-힣\u4e00-\u9fff]/.test(b)&&!count.test(b)||hard(a,b)||ha.test(a)&&ha.test(b)&&!alike(a,b)||/[olㅣ]/.test(a)&&/[가-힣\u4e00-\u9fff]/.test(b)){ch[C[a0+k][1]]=src[R[j+k][1]];good.add(a0+k)}
     });
   }
   // 말소리에는 없는데 한글 사이에 낀 숫자 한 개 (오빠7가)
@@ -693,7 +693,7 @@ const ytFilm=String((last,busy)=>{
     const u=new Uint8Array(a.buffer);let t='';for(let j=0;j<u.length;j+=8192)t+=String.fromCharCode.apply(null,u.subarray(j,j+8192));return {...(o||{wait:1}),pcm:btoa(t)};
   };
   let r=null;try{r=p&&p.getPlayerResponse&&p.getPlayerResponse()}catch(e){}r=r&&r.videoDetails?r:w.ytInitialPlayerResponse;
-  const d=(r||{}).videoDetails||{},st=(r||{}).playabilityStatus||{},info={title:d.title||'',author:d.author||'',id:d.videoId||'',head:S.head||0,deaf:S.deaf||''};
+  const d=(r||{}).videoDetails||{},st=(r||{}).playabilityStatus||{},info={title:d.title||'',author:d.author||'',id:d.videoId||'',head:S.head||0,deaf:S.deaf||'',cut:S.cut||0};
   if(last)return give({end:true,...info,err:S.at<0?st.status&&st.status!=='OK'?st.status:'read':''});
   if(!r||!st.status)return null;
   if(st.status!=='OK')return Date.now()-S.t0>4000?{end:true,...info,err:st.status}:null;
@@ -717,7 +717,7 @@ const ytFilm=String((last,busy)=>{
   if(v.seeking||S.at<0&&v.currentTime>2)return null;
   S.rec=1;const t=v.currentTime,step=Math.max(.3,all/900);
   if(t>=all-.12||v.ended||t>900){v.pause();S.over=Date.now();return {wait:1}}
-  if(busy>2){S.halt=0;if(t-S.at>1)v.pause();return give(t-S.at>1?{wait:1}:null)}
+  if(busy>2){S.halt=0;if(t-S.at>1){if(!v.paused)S.cut=(S.cut||0)+1;v.pause()}return give(t-S.at>1?{wait:1}:null)}
   if(v.paused){go();S.halt=S.halt||Date.now();if(Date.now()-S.halt>6000&&!S.deaf){S.deaf='play';v.muted=true}}else S.halt=0;   // 소리를 켠 채로는 틀 수 없으면 화면만 읽는다
   if(v.readyState<2||!v.videoWidth||t-S.at<step)return give(null);
   if(S.at>=0&&t-S.at>1.2)S.slow=(S.slow||0)+1;   // 장면을 자꾸 건너뛸 만큼 느린 휴대폰이면 원래 빠르기로 튼다
@@ -734,7 +734,7 @@ async function youtube(y,put){
   if(v.title)put({title:[v.author,v.title].filter(Boolean).join(' · ')});
   if(v.id&&v.id!==id)throw fail('ytread');
   if(v.err)throw fail({LOGIN_REQUIRED:'ytwall',ERROR:'ytgone',UNPLAYABLE:'ytgone'}[v.err]||'ytread');
-  return {done:true,parts:r.parts||0,starts:(r.starts||[]).map(s=>s+(v.head||0)*1000),eyes:r};
+  return {done:true,parts:r.parts||0,starts:(r.starts||[]).map(s=>s+(v.head||0)*1000),eyes:r,rough:v.cut>1};
 }
 const SWHY={ytlink:'유튜브 영상 주소가 아니에요',ytold:'유튜브는 새 설치 파일로 업데이트해야 쓸 수 있어요',ytwall:'유튜브가 로그인 없이는 이 영상을 보여 주지 않았어요. 조금 뒤 다시 해 보세요',ytgone:'볼 수 없는 유튜브 영상이에요 (삭제, 비공개, 지역 제한 등)',ytread:'유튜브 자막을 읽지 못했어요. 다시 눌러 보세요',igshare:'이 공유 링크에서 영상 주소를 찾지 못했어요. 인스타그램에서 영상의 "링크 복사"로 받은 주소를 넣어 보세요',igvideo:'인스타그램 페이지는 열렸는데 영상을 찾지 못했어요. 비공개 계정이거나 사진만 있는 글일 수 있어요',insta:'인스타그램이 로그인 없이는 이 영상을 보여 주지 않았어요. 인스타그램 앱에서 영상을 저장한 뒤 "파일에서 추출"로 해 보세요',mute:'이 영상에는 소리가 없어요',none:'말소리를 찾지 못했어요. 음악만 있는 영상일 수 있어요',quota:'오늘 쓸 수 있는 무료 받아쓰기 양을 다 썼어요. 내일 오전 9시 이후에 다시 해 주세요',ai:'받아쓰기 서버가 잠시 응답하지 않아요. 조금 뒤 다시 눌러 주세요'};
 async function ask(y,n,q){
@@ -793,7 +793,7 @@ async function hear(y){
       const b=bare(B[i].segments.map(x=>x.text).join(' ')),keep=A[i].segments.filter(x=>!(GHOST.test(x.text)&&(x.p<-.3||!b.includes(bare(x.text)))));all.push(...keep);
     }
     const l=(A.find(x=>x&&x.sure>.6)||A.find(x=>x&&x.lang)||{}).lang||'';
-    const {text,how,more}=weave(all,l,eyes,{base:all.length?lines(all,l):'',dots:dotted(all),twice:bare(B.map(b=>b.segments.map(x=>x.text).join(' ')).join(' ')),deaf});
+    const {text,how,more}=weave(all,l,eyes,{base:all.length?lines(all,l):'',dots:dotted(all),twice:got.rough?'\0':bare(B.map(b=>b.segments.map(x=>x.text).join(' ')).join(' ')),deaf});
     if(!text)throw fail(deaf||'none');
     const base={s:'ok',why:'',lang:l};
     if(more){put({...base,how:'화면에 뜬 자막이에요',text:more});const z={...y,key:y.key+'v',text,how:'',s:'ok'};said.splice(said.indexOf(y)+1,0,z);paint(z)}
