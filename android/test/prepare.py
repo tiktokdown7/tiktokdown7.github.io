@@ -86,7 +86,7 @@ edit(J, '    @JavascriptInterface public void mute(', """    @JavascriptInterfac
       long at = System.currentTimeMillis(); JSONObject r = voice(key, f, null, null); android.util.Log.i("Voice", "parts " + r + " ms " + (System.currentTimeMillis() - at)); emit(id, r);
     } catch (Throwable e) { android.util.Log.w("Voice", e); emit(id, obj("error", msg(e))); } }); }
     @JavascriptInterface public void mute(""")
-edit('app/index.html', 'const eyes=await eye;', "const te=Date.now(),eyes=await eye;console.log('SELFTEST eyes +'+(Date.now()-te)+'ms '+Object.keys(eyes).map(k=>k+':'+(eyes[k].length||0)));for(const k of ['ko','zh'])if(eyes[k])console.log('SELFTEST caps '+k+' '+JSON.stringify(captions(eyes[k]).slice(0,60).map(c=>[Math.round(c.a),Math.round(c.b),Math.round(c.mid),c.h,c.n,c.t])));")
+edit('app/index.html', "put({pct:got.eyes?65:86,why:'자막 확인하는 중'});", "put({pct:got.eyes?65:86,why:'자막 확인하는 중'});const te=Date.now();console.log('SELFTEST eyes +'+(Date.now()-te)+'ms '+Object.keys(eyes).map(k=>k+':'+(eyes[k].length||0)));for(const k of ['ko','zh'])if(eyes[k])console.log('SELFTEST caps '+k+' '+JSON.stringify(captions(eyes[k]).slice(0,60).map(c=>[Math.round(c.a),Math.round(c.b),Math.round(c.mid),c.h,c.n,c.t])));")
 edit('app/index.html', 'got=await call(id=>N.speech(', "got=y.url.includes('TESTVOICE')?await call(id=>N.voiceTest(id,y.key)):await call(id=>N.speech(")
 edit('app/index.html', "async function insta(url){\n", "async function insta(url){\n  if(url.includes('TESTVOICE'))return {author:'test',groups:[['x']]};\n")
 edit('app/index.html', '/* 진행 */', """setTimeout(async()=>{if(parse().length!==1)return;tab(2);await listen([{url:'https://youtu.be/TEST_aaaaaa'}]);
@@ -96,10 +96,11 @@ for(const y of said)console.log('SELFTEST said '+JSON.stringify([y.s,y.why||y.ho
 # 자막 읽기만 견줄 때(android/test/look): 밝고 흰 배경 위의 작은 흰 글자 자막. 읽은 그대로를 적어 내보낸다
 if os.path.exists('android/test/look'):
     T = '매일 입는 속옷이랑 양말|매번 빨래하기 귀찮았는데|이거 하나로|삶의 질이 올라갔어요|위아래 두 개로|분리되어 있어서|따로 세탁할 수 있고|힘들게 손빨래할 필요 없이|소량의 빨래를|세탁할 수 있으니까|너무 편하더라고요|게다가 잘 지워지지|않는 생활오염도|깨끗하게 지워지면서|건조까지 되는데|정보는 나도 남겨주세요|손 씻을 때마다 벽에 닿아서|이걸 끼워보라는 거예요|찬공기를 막아 주니까|난방비도 아낄 수 있고|심지어 암막 기능까지|뚫을 필요가 없으니까|그냥 슥 빼 가면 되는데|전셋집에도 부담 없더라구요'.split('|')
-    a = open('/tmp/s.ass').read().split('[Events]')[0].replace('S,Noto Sans CJK KR,50,&H00FFFFFF,&H00000000,1,4,2,40,40,300', 'S,NanumSquareRound ExtraBold,37,&H00FFFFFF,&H00101010,1,2.5,8,40,40,385') + '[Events]\nFormat: Layer, Start, End, Style, Text\n'
+    a = open('/tmp/s.ass').read().split('[Events]')[0].replace('S,Noto Sans CJK KR,50,&H00FFFFFF,&H00000000,1,4,2,40,40,300', 'S,NanumSquareRound ExtraBold,50,&H00FFFFFF,&H00101010,1,3.5,8,40,40,385') + '[Events]\nFormat: Layer, Start, End, Style, Text\n'
     a += '\n'.join(f'Dialogue: 0,{clock(i * .8)},{clock(i * .8 + .8)},S,{{\\blur1.2}}{x}' for i, x in enumerate(T)) + '\n'
     open('/tmp/l.ass', 'w').write(a); n = len(T) * .8
-    subprocess.run(f"fc-match 'NanumSquareRound ExtraBold'; ffmpeg -y -v error -f lavfi -i gradients=s=720x1280:r=30:speed=0.03:c0=0xd8d5c8:c1=0xf4f5fb:c2=0xb9bcc8:n=3 -i app/t_voice.mp4 -map 0:v -map 1:a -t {n} -vf \"drawbox=x='90+40*sin(t)':y=380:w=420:h=560:color=0xeef0fa:t=fill,drawbox=x='150+40*sin(t)':y=440:w=300:h=240:color=0x555a66:t=14,noise=alls=6:allf=t,ass=/tmp/l.ass\" -c:v libx264 -pix_fmt yuv420p -preset veryfast -b:v 1300k -c:a aac /tmp/l.mp4 && cp /tmp/l.mp4 app/t_voice.mp4", shell=True, check=True)
+    box = "color=0xeef0fa:s=420x560:r=30,drawbox=x=60:y=60:w=300:h=240:color=0x555a66:t=14[b];[0:v][b]overlay=x='110+50*sin(t)':y='370+30*cos(t*0.7)':shortest=1,noise=alls=6:allf=t,ass=/tmp/l.ass[v]"
+    subprocess.run(f'ffmpeg -y -v error -f lavfi -i gradients=s=720x1280:r=30:speed=0.03:c0=0xd8d5c8:c1=0xf4f5fb:c2=0xb9bcc8:n=3 -i app/t_voice.mp4 -filter_complex "{box}" -map "[v]" -map 1:a -t {n} -c:v libx264 -pix_fmt yuv420p -preset veryfast -b:v 1300k -c:a aac /tmp/l.mp4 && cp /tmp/l.mp4 app/t_voice.mp4', shell=True, check=True)
     open('/tmp/voice_ref.txt', 'w').write('|'.join(T))
     S = 'android/src/io/github/tiktokdown7/app/Screen.java'
     edit(S, 'boolean useKo = true, useZh = true;', 'boolean useKo = true, useZh = false;'); edit(S, '    if (seen < 5) return gap;', '    if (seen >= 0) return gap;')
