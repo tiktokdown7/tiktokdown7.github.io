@@ -89,9 +89,11 @@ edit(J, '    @JavascriptInterface public void mute(', """    @JavascriptInterfac
 edit('app/index.html', "put({pct:got.eyes?65:86,why:'자막 확인하는 중'});", "put({pct:got.eyes?65:86,why:'자막 확인하는 중'});const te=Date.now();console.log('SELFTEST eyes +'+(Date.now()-te)+'ms '+Object.keys(eyes).map(k=>k+':'+(eyes[k].length||0)));for(const k of ['ko','zh'])if(eyes[k])console.log('SELFTEST caps '+k+' '+JSON.stringify(captions(eyes[k]).slice(0,60).map(c=>[Math.round(c.a),Math.round(c.b),Math.round(c.mid),c.h,c.n,c.t])));")
 edit('app/index.html', 'got=await call(id=>N.speech(', "got=y.url.includes('TESTVOICE')?await call(id=>N.voiceTest(id,y.key)):await call(id=>N.speech(")
 edit('app/index.html', "async function insta(url){\n", "async function insta(url){\n  if(url.includes('TESTVOICE'))return {author:'test',groups:[['x']]};\n")
-edit('app/index.html', '/* 진행 */', """setTimeout(async()=>{if(parse().length!==1)return;tab(2);await listen([{url:'https://youtu.be/TEST_aaaaaa'}]);
+edit('app/index.html', '/* 진행 */', """setTimeout(async()=>{if(parse().length!==1)return;tab(2);await listen([{url:'https://youtu.be/TEST_aaaaaa'},{url:parse()[0]}]);
 for(const y of said)console.log('SELFTEST said '+JSON.stringify([y.s,y.why||y.how,y.lang,y.text,y.chk]));setTimeout(()=>tab(1),12000)},1500);
 /* 진행 */""")
+
+edit('app/index.html', "  const out=[];\n  for(const r of rows){\n", "  console.log('SELFTEST film sheets '+ok+'/'+all);for(const r of rows)console.log('SELFTEST film row '+JSON.stringify([Math.round(r.a),Math.round(r.b),r.gap||0,r.t,r.got]));\n  const out=[];\n  for(const r of rows){\n")
 
 # 자막 읽기만 견줄 때(android/test/look): 밝고 흰 배경 위의 작은 흰 글자 자막. 읽은 그대로를 적어 내보낸다
 if os.path.exists('android/test/look'):
@@ -105,6 +107,5 @@ if os.path.exists('android/test/look'):
     S = 'android/src/io/github/tiktokdown7/app/Screen.java'
     edit(S, 'boolean useKo = true, useZh = true;', 'boolean useKo = true, useZh = false;'); edit(S, '    if (seen < 5) return gap;', '    if (seen >= 0) return gap;')
     edit(S, '    int bw = b.getWidth()', '    android.util.Log.i("Raw", String.valueOf(kos.get(kos.length() - 1))); int bw = b.getWidth()')
-    edit('app/index.html', "  if(ok<all*.6)return null;", "  console.log('SELFTEST film sheets '+ok+'/'+all);for(const r of rows)console.log('SELFTEST film row '+JSON.stringify([Math.round(r.a),Math.round(r.b),r.gap||0,r.t,r.got]));\n  if(ok<all*.6)return null;")
     edit(S, 'if (spent > 300_000) break;', '')
-    edit('app/index.html', "await listen([{url:'https://youtu.be/TEST_aaaaaa'}]", "await listen([{url:'https://www.instagram.com/reel/TESTVOICE12/'}]")
+    edit('app/index.html', "await listen([{url:'https://youtu.be/TEST_aaaaaa'},{url:parse()[0]}]", "await listen([{url:'https://www.instagram.com/reel/TESTVOICE12/'}]")
