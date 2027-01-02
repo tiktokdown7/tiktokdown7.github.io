@@ -1,0 +1,14 @@
+ok   one server  
+ok   picks the fast one  {/dead=1, /go=18, /slow=1, /fast=18}
+ok   keeps going after cuts  sent 15000123 of 15000123
+ok   keeps going after stalls  sent 15000123
+ok   stops  at 6866607
+ok   resumes  sent again 8330124, left 8133516
+ok   two pauses, new address  
+ok   file changed: starts over  
+ok   no resume support: starts over  
+ok   reports failure  HTTP 403
+ok   far server: reuses links  7 links, 18 requests, 1555 ms
+ok   leaves a server that turns slow  3798 ms {/steady=18, /fade=7}
+ok   drops slow links  4243 ms, {/lossy=7}
+ok   all slow alike: does not flap  25334 ms, {/fade=7}

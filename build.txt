@@ -1,0 +1,8 @@
+Note: /home/runner/work/tiktokdown7.github.io/tiktokdown7.github.io/android/src/io/github/tiktokdown7/app/MainActivity.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+total 9780
+drwxr-xr-x 3 runner runner    4096 Jan  2 00:46 .
+drwxr-xr-x 8 runner runner    4096 Jan  2 00:46 ..
+-rwxr-xr-x 1 runner runner 1181416 Jan  2 00:46 apksigner.jar
+-rw-r--r-- 1 runner runner 8815775 Jan  2 00:46 app-unsigned.apk
+drwxr-xr-x 2 runner runner    4096 Jan  2 00:46 assets
