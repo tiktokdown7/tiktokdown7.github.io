@@ -182,14 +182,19 @@ async function read(req, env) {
   const text = await req.text(); if (text.length > 2e6) return Response.json({ error: 'big' }, { status: 413 });
   const { image, n } = JSON.parse(text);
   if (typeof image !== 'string' || !image.startsWith('/9j/') || !(n >= 1 && n <= 12)) return Response.json({ error: 'image' }, { status: 400 });
-  const ask = `The picture shows ${n} numbered strips cut from a video. Each strip contains one burned-in subtitle, mostly Korean (sometimes Chinese or English), usually light letters with a dark outline near the middle of the strip. Transcribe each subtitle exactly as written, letter by letter, with its spacing and punctuation. Ignore small labels on objects in the background, logos and watermarks. Do not correct colloquial wording or spelling: 없더라구요 stays 없더라구요. Look closely at the strokes of short words, because these are all different and all common: 슥 (vowel is one flat line with nothing above or below it), 쓱, 속, 쏙 (short stroke above the flat line), 숙, 쑥 (short stroke below the flat line), 쭉, 쪽, 싹, 쫙; likewise 거/게, 되/돼, 고/구, 도/로, 뚫/뜰. Answer with one line per strip as "number: text" and nothing else. If a strip has no subtitle, or the letters are cut off or blurred beyond reading, write "number: -".`;
+  const ask = `The picture shows ${n} numbered strips cut from a video. Each strip contains one burned-in subtitle, mostly Korean (sometimes Chinese or English), usually light letters with a dark outline near the middle of the strip. Transcribe each subtitle exactly as written, letter by letter, with its spacing and punctuation. Ignore small labels on objects in the background, logos and watermarks. Do not correct colloquial wording or spelling: 없더라구요 stays 없더라구요. Look closely at the strokes of short words, because these are all different and all common: 슥 (vowel is one flat line with nothing above or below it), 쓱, 속, 쏙 (short stroke above the flat line), 숙, 쑥 (short stroke below the flat line), 쭉, 쪽, 싹, 쫙; likewise 거/게, 되/돼, 고/구, 도/로, 뚫/뜰. Answer with one line per strip as "number: text" and nothing else. If a subtitle is broken into two lines, join them with a space on the same answer line. If a strip has no subtitle, or the letters are cut off or blurred beyond reading, write "number: -".`;
   let last = 'ai', note = '';
   for (const model of ['@cf/google/gemma-4-26b-a4b-it', '@cf/meta/llama-4-scout-17b-16e-instruct']) {
     try {
       const r = await env.AI.run(model, { messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + image } }, { type: 'text', text: ask }] }], max_tokens: 1500, temperature: 0, chat_template_kwargs: { enable_thinking: false } });
       await meter(env, r.usage?.neurons ?? (model.includes('gemma') ? 6 : 45));
       const out = String(r.response || r.choices?.[0]?.message?.content || ''), a = Array(n).fill('');
-      let hit = 0; for (const [, k, t] of out.matchAll(/^\W*(\d+)\W*[:.]\s*(.*?)\s*$/gm)) if (k >= 1 && k <= n) { hit++; a[k - 1] = /^[-–—]?$/.test(t) ? '' : t.slice(0, 200); }
+      let hit = 0, at = 0;
+      for (const line of out.split('\n')) {   // 두 줄짜리 자막은 번호 없는 다음 줄로 이어서 답하기도 한다
+        const m = /^\W*(\d+)\W*[:.]\s*(.*?)\s*$/.exec(line), k = m && +m[1];
+        if (m && k > at && k <= n) { hit++; at = k; a[k - 1] = /^[-–—]?$/.test(m[2]) ? '' : m[2].slice(0, 200); }
+        else if (at && line.trim() && !/^```/.test(line.trim())) a[at - 1] = (a[at - 1] + ' ' + line.trim()).trim().slice(0, 200);
+      }
       if (hit) return Response.json({ read: a, by: model.split('/').pop() });
       note = out.slice(0, 200);
     } catch (e) { note = String(e.message || e).slice(0, 200); if (/neuron|quota|4006|3036/i.test(note)) { last = 'quota'; break; } }

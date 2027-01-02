@@ -622,7 +622,7 @@ function captions(frames){   // 장면마다 읽은 글자 -> 떠 있던 시간�
       for(const [t,c] of g)if(size(t)>=most*.85){(v[t]=v[t]||[0,0])[0]+=.5+c/100;v[t][1]++}
       const grow=g.length>1&&bare(g[g.length-1][0]).startsWith(bare(g[0][0]))&&size(g[g.length-1][0])>size(g[0][0])+1,read=(groups.length===1&&!grow?[...g,...q.x]:g).filter(([t])=>!grow||size(t)>=most*.85),mid=read.map(r=>size(r[0])).sort((a,b)=>a-b)[read.length>>1];
       const t=Object.entries(v).sort((a,b)=>b[1][0]-a[1][0])[0].slice(),a=q.a+p*step;p+=g.length;if(read.length>2)t[0]=vote(read.filter(([t])=>size(t)>=mid*.5))||t[0];
-      out.push({a,b:groups.length>1?a+g.length*step:q.b+step,t:t[0],sure:t[1][1]/g.length,mid:q.mid,top:q.top,end:q.end,h:q.h,c:Math.max(...g.map(r=>r[1])),n:g.length,v:Object.entries(v).map(([t,x])=>[t,x[1]]),read});
+      out.push({a,b:groups.length>1?a+g.length*step:q.b+step,z:groups.length>1?a+(g.length-1)*step:q.b,t:t[0],sure:t[1][1]/g.length,mid:q.mid,top:q.top,end:q.end,h:q.h,c:Math.max(...g.map(r=>r[1])),n:g.length,v:Object.entries(v).map(([t,x])=>[t,x[1]]),read});
     }
   }
   out.forEach(q=>{q.step=step});
@@ -825,8 +825,8 @@ const join=(l,k)=>l.map((t,i)=>t+(i===l.length-1?'':k==='zh'&&!/[가-힣]/.test(
    휴대폰이 아무것도 못 읽은 때도 한 장씩 봐서 빨리 지나간 자막을 찾는다. 읽지 못하면 null */
 async function lookAgain(l,frames,key,tell){
   lookAgain.out=0;const med=x=>x.sort((a,b)=>a-b)[x.length>>1],H=med(l.map(c=>c.h)),top=med(l.map(c=>c.top)),end=med(l.map(c=>c.end)),T=frames.map(f=>f[0]),pad=H*.55,job=[];
-  const rows=l.map(c=>({a:c.a,b:c.b,t:c.t,n:c.n,top:c.top,end:c.end,at:T.filter(t=>t>=c.a-1&&t<c.b-1)}));
-  for(let i=0;i<T.length;i++)if(!rows.some(r=>!r.gap&&T[i]>=r.a-1&&T[i]<r.b-1)){const p=rows[rows.length-1];if(p&&p.gap&&p.at[p.at.length-1]===T[i-1]&&T[i]-p.a<700){p.at.push(T[i]);p.b=T[i]}else rows.push({gap:1,a:T[i],b:T[i],t:'',n:0,top,end,at:[T[i]]})}
+  const rows=l.map(c=>({a:c.a,b:c.b,t:c.t,n:c.n,top:c.top,end:c.end,at:T.filter(t=>t>=c.a-1&&t<=c.z+1)}));   // 마지막으로 보인 때까지만. 그 뒤는 다음 자막일 수 있다
+  for(let i=0;i<T.length;i++)if(!rows.some(r=>!r.gap&&T[i]>=r.a-1&&T[i]<=r.at[r.at.length-1]+1)){const p=rows[rows.length-1];if(p&&p.gap&&p.at[p.at.length-1]===T[i-1]&&T[i]-p.a<700){p.at.push(T[i]);p.b=T[i]}else rows.push({gap:1,a:T[i],b:T[i],t:'',n:0,top,end,at:[T[i]]})}
   rows.sort((a,b)=>a.a-b.a);
   for(const r of rows){const n=r.at.length;if(!n)continue;r.got=[];for(const i of n>2?[Math.floor(n*.35),Math.min(n-1,Math.floor(n*.7))]:n>1?[0,1]:[0])job.push([r,r.at[i]])}
   // 같은 자막의 두 장면이 한 장에 함께 들어가지 않게 나눈다
