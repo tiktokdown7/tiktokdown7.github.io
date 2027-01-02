@@ -175,6 +175,31 @@ Answer with every requested line as "number: text", nothing else.`;
   }
 }
 
+// 자막에 원래 있던 확실한 맞춤법 오타만 고친다. 저장하지 않는다
+//   POST /spell  본문: {lines:[글, ...]}  -> {fix:[고친 글 또는 "", ...]}
+async function spell(req, env, q) {
+  if (req.method !== 'POST') return Response.json({ error: 'method' }, { status: 405 });
+  const text = await req.text(); if (text.length > 40000) return Response.json({ error: 'big' }, { status: 413 });
+  const { lines } = JSON.parse(text);
+  if (!Array.isArray(lines) || !lines.length || lines.length > 80 || lines.some(t => typeof t !== 'string' || t.length > 200)) return Response.json({ error: 'lines' }, { status: 400 });
+  const ask = `아래는 한국어 짧은 영상의 자막이다. 한 문장이 여러 줄에 걸쳐 이어지기도 한다. 누가 봐도 틀린 맞춤법만 고쳐라.
+고치는 것: 몇일→며칠, 됬어요→됐어요, 안되요→안 돼요, 할께요→할게요, 설겆이→설거지, 어떻해→어떡해, 금새→금세, 오랫만→오랜만, 웬지→왠지, 깨끗히→깨끗이, 더이상→더 이상 같은 명백한 오타와 붙여 쓴 말.
+고치지 않는 것: 말투와 입말(없더라구요, 된다구요, 하더라구요, 요거, 이거, 슥, 쓱, 쏙, 쫙), 상품 이름과 상표, 유행어와 줄임말(찐템, 꿀템, 스텐), 영어와 숫자, 문장 부호. 낱말을 바꾸거나 더하거나 빼지 마라. 확실하지 않으면 그대로 둔다.
+모든 줄을 "번호: 글" 꼴로 차례대로 적고 다른 말은 쓰지 마라.
+
+` + lines.map((t, i) => `${i + 1}: ${t}`).join('\n');
+  try {
+    const r = await env.AI.run(q.get('m') === 'o' ? '@cf/openai/gpt-oss-120b' : '@cf/google/gemma-4-26b-a4b-it', { messages: [{ role: 'user', content: ask }], max_tokens: 4000, temperature: 0, ...(q.get('m') === 'o' ? { reasoning_effort: 'low' } : { chat_template_kwargs: { enable_thinking: false } }) });
+    await meter(env, r.usage?.neurons ?? 6);
+    const out = String(r.response || r.choices?.[0]?.message?.content || ''), a = lines.map(() => '');
+    for (const [, n, t] of out.matchAll(/^\s*(\d+)\s*:\s*(.+?)\s*$/gm)) if (lines[n - 1]) a[n - 1] = t;
+    return Response.json({ fix: a, n: r.usage?.neurons });
+  } catch (e) {
+    const m = String(e.message || e);
+    return Response.json({ error: /neuron|quota|4006|3036/i.test(m) ? 'quota' : 'ai', message: m.slice(0, 200) }, { status: 502 });
+  }
+}
+
 // 영상에서 잘라 낸 자막 띠 그림을 읽는다. 저장하지 않는다
 //   POST /read  본문: {image: base64 JPEG, n: 띠 개수}  -> {read:[글 또는 "", ...]}
 async function read(req, env) {
@@ -229,9 +254,10 @@ export default {
       else if (u.pathname === '/fix') res = await fix(req, env);
       else if (u.pathname === '/read') res = await read(req, env);
       else if (u.pathname === '/usage') res = await usage(env);
+      else if (u.pathname === '/spell') res = await spell(req, env, u.searchParams);
       else if (u.pathname === '/file') res = await file(u.searchParams.get('u') || '', u.searchParams.get('r') || '');
       else res = new Response('not found', { status: 404 });
-      if (res.status === 502 && ['/speech', '/fix', '/read'].includes(u.pathname) && (await res.clone().json().catch(() => ({}))).error === 'quota') await meter(env, 0, true);
+      if (res.status === 502 && ['/speech', '/fix', '/read', '/spell'].includes(u.pathname) && (await res.clone().json().catch(() => ({}))).error === 'quota') await meter(env, 0, true);
     } catch (e) { res = Response.json({ error: 'server', message: e.message }, { status: 502 }); }
     res = new Response(res.body, res);
     res.headers.set('Access-Control-Allow-Origin', ORIGINS.includes(origin) ? origin : ORIGINS[0]);
