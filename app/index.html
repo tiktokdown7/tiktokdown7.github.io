@@ -4,13 +4,13 @@
 <meta name="referrer" content="no-referrer">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>일괄 다운로드 앱</title>
+<title>영상 및 자막 다운로더</title>
 <style>
 :root{color-scheme:dark;--bg:#0d0d10;--card:#18181d;--ink:#f2f2f4;--mute:#a3a3ae;--line:#2d2d35;--pink:#e62750;--ok:#5fd6a0;--bad:#ff7b80}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif}
 .wrap{max-width:720px;margin:0 auto;padding:20px 16px 40px}
-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}header h1{margin:0}header button{flex:none}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}header h1{margin:0;font-size:21px;letter-spacing:-.03em;white-space:nowrap}header button{flex:none}
 dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:20px;width:min(320px,86vw)}dialog::backdrop{background:#000a}dialog p{margin:0 0 16px}dialog div{display:flex;gap:10px;justify-content:flex-end}
 h1{font-size:28px;line-height:1.1;margin:0 0 6px;font-weight:900}
 .sub{color:var(--mute);margin:0 0 16px;font-size:15px}
@@ -34,7 +34,7 @@ button:disabled{opacity:.5}.go{background:var(--pink);border-color:var(--pink);c
 .upd{border:1px solid var(--pink);border-radius:14px;padding:12px 14px;margin:0 0 14px;font-size:15px}.u{padding:4px 0;font-size:13px;color:var(--mute)}
 .tag{display:inline-block;margin-right:6px;padding:0 7px;border-radius:6px;font-size:12px;line-height:20px;color:#fff;background:#3a3a44}.tag.dy{background:#1b66d6}.tag.xhs{background:#d3203a}
 .bar{height:4px;background:var(--line);border-radius:4px;margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--pink)}.bar.done i{background:var(--ok)}
-#use{margin-top:14px;font-size:14px;color:var(--mute)}#use p{margin:0}#use .bar i{background:var(--ok)}#use.low p{color:var(--bad)}#use.low .bar i{background:var(--bad)}
+#use{margin-top:14px;font-size:14px;color:var(--mute)}#use p{margin:0}#use .bar i{background:var(--ok)}#use .when{color:var(--bad);font-weight:700;margin-top:8px}#use.low .bar i{background:var(--bad)}
 .st{font-size:13px;font-weight:700;text-align:right}.why{font-size:13px;color:var(--bad)}.why:empty{display:none}
 .st button{min-height:40px;padding:0 12px;font-size:14px}.play{color:var(--ok);border-color:var(--ok)}.rt{background:var(--pink);border-color:var(--pink);color:#fff}
 .note{font-size:13px;color:var(--mute);margin-top:20px}a{color:var(--pink)}
@@ -58,7 +58,7 @@ dialog.log{width:min(420px,92vw);max-height:82vh;padding:0;overflow:hidden}dialo
 </head>
 <body>
 <div class="wrap">
-  <header><div class="ttl"><h1>일괄 다운로드</h1><button id="ver" aria-haspopup="dialog" hidden></button></div><button id="exit" hidden>종료</button></header>
+  <header><div class="ttl"><h1>영상 및 자막 다운로더</h1><button id="ver" aria-haspopup="dialog" hidden></button></div><button id="exit" hidden>종료</button></header>
   <div id="noapp" hidden><p class="sub">이 화면은 안드로이드 앱에서만 작동해요. 틱톡, 도우인, 샤오홍슈 영상을 한꺼번에 받아 갤러리에 저장하는 앱이에요.</p><a class="get" href="/app.apk" download>안드로이드 앱 내려받기</a><p class="note">안드로이드 10 이상에서 쓸 수 있어요.</p></div>
   <div id="ui" hidden>
     <div class="upd" id="upd" hidden>자막을 훨씬 정확하게 읽는 새 설치 파일이 나왔어요. <a href="/app.apk">업데이트 받기</a></div>
@@ -70,7 +70,7 @@ dialog.log{width:min(420px,92vw);max-height:82vh;padding:0;overflow:hidden}dialo
         <textarea id="surl" style="height:96px" aria-label="자막을 뽑을 영상 주소" placeholder="여기에 주소를 붙여 넣으세요"></textarea>
         <div class="row"><button id="spaste">붙여넣기</button><button id="sclear">비우기</button><button id="spick">파일에서 추출</button></div>
         <button class="go" id="sgo">자막 추출</button>
-        <div id="use" hidden><p></p><div class="bar"><i></i></div></div>
+        <div id="use" hidden><p></p><div class="bar"><i></i></div><p class="when" hidden></p></div>
       </div>
       <div id="said" aria-live="polite"></div>
       <p class="note">글을 눌러 바로 고칠 수 있어요. 자막이 나온 부분만 잘라 서버(Cloudflare)로 보내 정확히 읽어요. 소리는 자막이 없는 영상만 보내요. 저장하지 않아요. 음악이 크거나 발음이 흐리면 틀릴 수 있어요.</p>
@@ -996,9 +996,10 @@ $('#surl').value=store('surl')||'';$('#surl').oninput=e=>store('surl',e.target.v
 async function usage(){
   let u;try{u=JSON.parse((await http(RELAY+'/usage')).body)}catch(e){}
   const box=$('#use');if(!u||!(u.limit>0)){box.hidden=true;return}
-  const p=u.left/u.limit,low=p<.2,n=Math.floor(u.left/50),h=new Date(u.reset),m=Math.max(1,Math.ceil((u.reset-Date.now())/6e4)),wait=(m>=60?Math.floor(m/60)+'시간 ':'')+(m%60?m%60+'분 ':'')+'뒤',day=h.toDateString()===new Date().toDateString()?'오늘':'내일',at=`${day} ${h.getHours()<12?'오전':'오후'} ${h.getHours()%12||12}시`;
+  const p=u.left/u.limit,low=p<=.1,n=Math.floor(u.left/50),h=new Date(u.reset),m=Math.max(1,Math.ceil((u.reset-Date.now())/6e4)),wait=(m>=60?Math.floor(m/60)+'시간 ':'')+(m%60?m%60+'분 ':'')+'뒤',day=h.toDateString()===new Date().toDateString()?'오늘':'내일',at=`${day} ${h.getHours()<12?'오전':'오후'} ${h.getHours()%12||12}시`;
   box.hidden=false;box.classList.toggle('low',low);$('#use i').style.width=Math.max(0,p*100)+'%';
-  $('#use p').textContent=u.left<=0?`오늘 무료 사용량을 다 썼어요. ${at}에 다시 채워져요 (${wait})`:`오늘 남은 무료 사용량 ${p>.99?100:Math.max(1,Math.floor(p*100))}% (짧은 영상 약 ${n}개)`+(low?`. ${at}에 다시 채워져요 (${wait})`:'');
+  $('#use p').textContent=u.left<=0?'오늘 무료 사용량을 다 썼어요':`오늘 남은 무료 사용량 ${p>.99?100:Math.max(1,Math.floor(p*100))}% (짧은 영상 약 ${n}개)`;
+  $('#use .when').hidden=!low;$('#use .when').textContent=`${at}에 초기화돼요 (${wait})`;
 }
 const tab=n=>{for(const i of [1,2]){$('#tab'+i).setAttribute('aria-selected',i===n);$('#p'+i).hidden=i!==n}store('tab',n);if(n===2)usage();for(const b of $$('#said textarea'))if(n===2){b.style.height='auto';b.style.height=b.scrollHeight+2+'px'}};
 $('#tab1').onclick=()=>tab(1);$('#tab2').onclick=()=>tab(2);if(store('tab')==='2')tab(2);
