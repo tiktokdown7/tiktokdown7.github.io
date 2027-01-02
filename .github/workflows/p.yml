@@ -1,0 +1,3 @@
+on: { push: { branches: [sptest] } }
+permissions: { contents: write }
+jobs: { t: { runs-on: ubuntu-latest, steps: [ { uses: actions/checkout@v4 }, { run: "sleep 1; (echo 1798852097; node sp.js 2>&1) | tee r.txt; git add r.txt; git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm r; git push -qf origin HEAD:sptest-out" } ] } }
