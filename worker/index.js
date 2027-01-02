@@ -177,7 +177,7 @@ Answer with every requested line as "number: text", nothing else.`;
 
 // 자막에 원래 있던 확실한 맞춤법 오타만 고친다. 저장하지 않는다
 //   POST /spell  본문: {lines:[글, ...]}  -> {fix:[고친 글 또는 "", ...]}
-async function spell(req, env, q) {
+async function spell(req, env) {
   if (req.method !== 'POST') return Response.json({ error: 'method' }, { status: 405 });
   const text = await req.text(); if (text.length > 40000) return Response.json({ error: 'big' }, { status: 413 });
   const { lines } = JSON.parse(text);
@@ -189,11 +189,11 @@ async function spell(req, env, q) {
 
 ` + lines.map((t, i) => `${i + 1}: ${t}`).join('\n');
   try {
-    const r = await env.AI.run(q.get('m') === 'o' ? '@cf/openai/gpt-oss-120b' : '@cf/google/gemma-4-26b-a4b-it', { messages: [{ role: 'user', content: ask }], max_tokens: 4000, temperature: 0, ...(q.get('m') === 'o' ? { reasoning_effort: 'low' } : { chat_template_kwargs: { enable_thinking: false } }) });
+    const r = await env.AI.run('@cf/google/gemma-4-26b-a4b-it', { messages: [{ role: 'user', content: ask }], max_tokens: 4000, temperature: 0, chat_template_kwargs: { enable_thinking: false } });
     await meter(env, r.usage?.neurons ?? 6);
     const out = String(r.response || r.choices?.[0]?.message?.content || ''), a = lines.map(() => '');
     for (const [, n, t] of out.matchAll(/^\s*(\d+)\s*:\s*(.+?)\s*$/gm)) if (lines[n - 1]) a[n - 1] = t;
-    return Response.json({ fix: a, n: r.usage?.neurons });
+    return Response.json({ fix: a });
   } catch (e) {
     const m = String(e.message || e);
     return Response.json({ error: /neuron|quota|4006|3036/i.test(m) ? 'quota' : 'ai', message: m.slice(0, 200) }, { status: 502 });
@@ -254,7 +254,7 @@ export default {
       else if (u.pathname === '/fix') res = await fix(req, env);
       else if (u.pathname === '/read') res = await read(req, env);
       else if (u.pathname === '/usage') res = await usage(env);
-      else if (u.pathname === '/spell') res = await spell(req, env, u.searchParams);
+      else if (u.pathname === '/spell') res = await spell(req, env);
       else if (u.pathname === '/file') res = await file(u.searchParams.get('u') || '', u.searchParams.get('r') || '');
       else res = new Response('not found', { status: 404 });
       if (res.status === 502 && ['/speech', '/fix', '/read', '/spell'].includes(u.pathname) && (await res.clone().json().catch(() => ({}))).error === 'quota') await meter(env, 0, true);
